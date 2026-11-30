@@ -4,6 +4,7 @@ work/
 renders/
 # 全尺寸圖層 PNG（網頁用的是 web/assets/*.webp）
 layers/
+layers2/
 # 對照用的參考鎖屏（?ref）不公開
 web/assets/_*
 .claude/
