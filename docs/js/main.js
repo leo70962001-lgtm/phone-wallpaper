@@ -53,7 +53,8 @@ const tex = (name) => new Promise((res, rej) => loader.load(`assets/${name}.webp
 // ext = 卡片在 F 座標的範圍（天空是 3 倍大的漸層）；ground = 地面（依每一排算深度）
 const LAYERS = [
   { name: 'sky', ext: [-FW, -FH, 2 * FW, 2 * FH], depth: () => DEPTH.sky },
-  { name: 'clouds', depth: () => DEPTH.clouds },
+  // 雲：依高度分三層（遠／中／近），各自照真實速度往右飄；越高的雲越近 → 視差越大（depthRel ∝ 1/sinθ）
+  ...geo.cloudBands.map((c) => ({ name: c.name, ext: [-FW, 0, 2 * FW, FH], depth: () => Math.min(3.0, DEPTH.clouds * c.depthRel), drift: c.speed })),
   { name: 'trees', depth: () => DEPTH.trees },
   { name: 'house', depth: () => DEPTH.house },
   { name: 'water', depth: (u, v) => groundDepth(v), seg: [2, 260], water: true },
@@ -71,6 +72,20 @@ for (const [i, L] of LAYERS.entries()) {
   if (L.front) Object.assign(m, { transparent: true });                 // 狗：在玻璃時鐘前面，最後畫
   else if (i > 0) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   if (L.water) water = makeWater(m, { FW, FH, horizon: VH, vanish: VV, cx: WIN.cx });
+  if (L.drift != null) {
+    // 雲層左右無縫循環（cloudPeriod px 一圈）；卡片橫跨 3 倍寬，取樣位置每格往左挪 → 雲往右飄
+    const P = geo.cloudPeriod, [x0] = L.ext;
+    texs[i].wrapS = THREE.RepeatWrapping;
+    texs[i].repeat.set(3 * FW / P, 1); texs[i].offset.set(x0 / P, 0);
+    L.uDrift = { value: 0 };
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uDrift = L.uDrift;
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uDrift;')
+        .replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = texture2D( map, vMapUv - vec2( uDrift, 0. ) );\ndiffuseColor *= sampledDiffuseColor;');
+    };
+    m.customProgramCacheKey = () => 'cloud-drift';
+  }
   L.mesh = new THREE.Mesh(g, m);
   L.mesh.renderOrder = L.front ? 10 : i;
   L.mesh.frustumCulled = false;
@@ -352,6 +367,7 @@ function frame() {
   const now = performance.now();
   tracker.tick(now);
   if (water) water.uTime.value = t;
+  for (const L of LAYERS) if (L.uDrift) L.uDrift.value = (t * L.drift / geo.cloudPeriod) % 1;   // 真實速度（F px／秒）
   // 拆開動畫
   const target = split ? 2.6 : 1;
   if (Math.abs(spread - target) > 1e-3) { spread += (target - spread) * (1 - Math.exp(-dt * 3.5)); placeLayers(); }
@@ -414,6 +430,7 @@ if (/[?&]fakecam\b/.test(location.search)) (await import('./_fakecam.js')).insta
 window.__wall = {
   view, geo, eye, LAYERS, clock, camera, tracker, eyeBounds, water, refit: () => fitClock(),
   state: () => ({ camState, mode, faceEye: tracker.eye, spread }),
+  advance: (sec) => { t += sec; for (const L of LAYERS) if (L.uDrift) L.uDrift.value = (t * L.drift / geo.cloudPeriod) % 1; if (water) water.uTime.value = t; return t; },
   // 測試：眼睛直接跳過去（一樣套用不穿幫的範圍），回傳實際用的位置
   setEye: (x, y, z) => {
     override = x == null ? null : { x, y, z: z ?? view.D0 };

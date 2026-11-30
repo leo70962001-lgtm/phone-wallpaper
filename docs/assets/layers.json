@@ -20,6 +20,30 @@
   2910,
   3.0
  ],
+ "cloudPeriod": 1149,
+ "cloudBands": [
+  {
+   "name": "clouds0",
+   "theta": 4.0,
+   "speed": 0.567,
+   "depthRel": 4.719
+  },
+  {
+   "name": "clouds1",
+   "theta": 12.9,
+   "speed": 1.842,
+   "depthRel": 1.453
+  },
+  {
+   "name": "clouds2",
+   "theta": 27.3,
+   "speed": 3.771,
+   "depthRel": 0.71
+  }
+ ],
+ "radPerPx": 0.0007095482566554786,
+ "wind": 7.0,
+ "cloudBase": 1200.0,
  "stretch": 1.0642273933942468,
  "version": 2,
  "window": [

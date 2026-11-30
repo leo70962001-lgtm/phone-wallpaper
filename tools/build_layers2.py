@@ -195,8 +195,8 @@ L_un = np.clip(L_un, 150, 255)
 tint = np.array([1.0, 0.985, 0.955], np.float32)          # BGR: slightly blue-white
 col = (L_un[:, :, None] * tint[None, None, :]).clip(0, 255)
 col = np.where(alpha[:, :, None] > 0.02, col, 255)
-edge = np.minimum.reduce([xx, EW - 1 - xx, yy, EH - 1 - yy]).astype(np.float32)
-alpha *= np.clip(edge / 90.0, 0, 1)                      # fade towards the card edges: no cut clouds on a shift
+edge = np.minimum(yy, EH - 1 - yy).astype(np.float32)
+alpha *= np.clip(edge / 90.0, 0, 1)                      # fade at the top and bottom (sideways the layer tiles: it drifts)
 clouds = np.dstack([col.astype(np.uint8), (alpha * 255).astype(np.uint8)])
 
 # sky card: 3x the frame, a vertical gradient (stored small: it is smooth); rows beyond the frame hold the end colours
@@ -213,7 +213,63 @@ def save(name, img):
     cv2.imwrite(f'web/assets/{name}.webp', img, [cv2.IMWRITE_WEBP_QUALITY, 90])
     out[name] = os.path.getsize(f'web/assets/{name}.webp') // 1024
 save('sky', sky_wide)
-save('clouds', to_f(clouds, border=cv2.BORDER_CONSTANT))
+# clouds drift sideways for ever: make the layer periodic. Cross-fade a band B at the left with what lies one period on,
+# so column P-1 runs straight into column 0. The window lies right of B, so the opening view is unchanged.
+cf = to_f(clouds, border=cv2.BORDER_CONSTANT).astype(np.float32)
+B = 260; P = FW - B
+pm = cf.copy(); pm[:, :, :3] *= pm[:, :, 3:4] / 255             # premultiplied for the blend
+tile = pm[:, :P].copy()
+w = (np.arange(B, dtype=np.float32) / B)[None, :, None]
+tile[:, :B] = pm[:, :B] * w + pm[:, P:P + B] * (1 - w)
+a_ = tile[:, :, 3:4]
+tile[:, :, :3] = np.where(a_ > 0.5, tile[:, :, :3] * 255 / np.maximum(a_, 1e-3), 255)
+tile = tile.clip(0, 255).astype(np.uint8)
+CLOUD_P = P
+# ---- real drift: a cloud moves with the wind at its height (WMO cloud atlas). Fair-weather cumulus: base ~1.2 km
+# (Met Office 370-1980 m), crosswind ~7 m/s. Seen from the ground at elevation θ the slant range is h/sinθ, so the
+# apparent angular speed is v·sinθ/h: higher clouds drift faster on screen and are nearer (more parallax).
+# Whole clouds stay together: each cloud (connected blob) goes into one of three bands by its base elevation.
+VH2 = HZ * K
+PH2 = (np.array([[0, 0, 1], [0, photo.shape[0], 1]], np.float64) @ (h3(E2F) @ h3(P2E))[:2].T)[:, 1]; PH2 = float(PH2[1] - PH2[0])
+RAD_PX = np.radians(70.0) / PH2                     # phone main camera, portrait: ~70 deg over the photo height
+WIND, BASE = 7.0, 1200.0
+col_a = tile[:, :, 3].astype(np.float32).sum(0); c0 = int(np.argmin(col_a))    # cut where there is least cloud
+dbl = np.concatenate([tile, tile], 1)[:, c0:c0 + P]
+# below the far pool edge the clouds are always behind trees / house / water: keep only a short fade-out under it
+cut = int(VH2 + 70)
+dbl[cut:, :, 3] = 0
+dbl[cut - 50:cut, :, 3] = (dbl[cut - 50:cut, :, 3].astype(np.float32) * np.linspace(1, 0, 50)[:, None]).astype(np.uint8)
+blob = cv2.dilate((dbl[:, :, 3] > 18).astype(np.uint8), np.ones((5, 5), np.uint8))
+nb, lab, st, _ = cv2.connectedComponentsWithStats(blob)
+EDGES = [np.radians(12), np.radians(26)]            # far < 12 deg <= mid < 26 deg <= near
+band_of = np.zeros(nb, int)
+thetas = [[], [], []]
+aw = dbl[:, :, 3].astype(np.float64)
+rows_ = np.arange(aw.shape[0])[:, None]
+for i in range(1, nb):
+    m_i = lab == i
+    wsum = aw[m_i].sum()
+    if wsum <= 0: continue
+    cy_ = float((aw * m_i * rows_).sum() / wsum)              # alpha-weighted centre row of this cloud
+    th = max(np.radians(2), (VH2 - cy_) * RAD_PX)
+    k_ = 0 if th < EDGES[0] else 1 if th < EDGES[1] else 2
+    band_of[i] = k_; thetas[k_].append((th, wsum))
+bands = []
+for k_ in range(3):
+    m_ = np.isin(lab, np.where(band_of == k_)[0]) & (lab > 0)
+    img = dbl.copy(); img[~m_, 3] = 0
+    img = np.roll(img, c0, axis=1)                  # back to tile columns
+    name = f'clouds{k_}'
+    save(name, img)
+    if thetas[k_]:
+        w_ = np.array([a for _, a in thetas[k_]], np.float64); th_ = np.array([t for t, _ in thetas[k_]])
+        th_m = float((th_ * w_).sum() / w_.sum())
+    else:
+        th_m = float(np.mean([[0.12, 0.33, 0.56][k_]]))
+    speed = WIND * np.sin(th_m) / BASE / RAD_PX     # F2 px per second
+    bands.append({'name': name, 'theta': round(np.degrees(th_m), 1), 'speed': round(float(speed), 3),
+                  'depthRel': round(float(np.sin(np.radians(19)) / np.sin(th_m)), 3)})
+print('cloud bands', bands, 'deg/px %.4f' % np.degrees(RAD_PX))
 for name, rgb, m, fe in (('trees', trees_rgb, trees_m, 1.0), ('house', clean, house_m, 0.8),
                          ('water', clean, water_m, 0.8), ('deck', deck_rgb, deck_m, 0.8)):
     f = to_f(rgba(rgb, feather(m, fe)))
@@ -226,7 +282,7 @@ pw, ph = photo.shape[1], photo.shape[0]
 corners = np.array([[0, 0, 1], [pw, ph, 1]], np.float64) @ (h3(E2F) @ h3(P2E))[:2].T
 (px0, py0), (px1, py1) = corners
 geo = {'size': [FW, FH], 'photo': [px0, py0, px1 - px0, py1 - py0], 'horizon': HZ * K, 'paw': PAW * K,
-       'coping': [COP[0] * SX, COP[1] * K], 'skyCard': [SW, SH, 3.0], 'stretch': SX, 'version': 2}
+       'coping': [COP[0] * SX, COP[1] * K], 'skyCard': [SW, SH, 3.0], 'cloudPeriod': CLOUD_P, 'cloudBands': bands, 'radPerPx': RAD_PX, 'wind': WIND, 'cloudBase': BASE, 'stretch': SX, 'version': 2}
 # the phone window: the photo frame, pulled in a little on the left (the dog's body is cut at the photo's left edge)
 ww = (px1 - px0) * 0.94; wh = ww / ((px1 - px0) / (py1 - py0))
 geo['window'] = [px1 - ww - (px1 - px0) * 0.01, (py0 + py1) / 2 - wh / 2, ww, wh]
@@ -237,14 +293,16 @@ print('F2', FW, FH, 'window', [round(v_) for v_ in geo['window']], 'webp KB', ou
 def checker(h, w, s=24):
     a_, b_ = np.mgrid[0:h, 0:w]; c = ((a_ // s + b_ // s) % 2).astype(np.float32)
     return np.dstack([200 + 40 * c] * 3)
-names = ['clouds', 'trees', 'house', 'water', 'deck', 'dog']
+names = ['clouds0', 'clouds1', 'clouds2', 'trees', 'house', 'water', 'deck', 'dog']
 tiles = []
 skyF = cv2.resize(cv2.imread('layers2/sky.png'), None, fx=2 / 3 * 0 + 1, fy=1)
 # sky card covers 3x; crop its centre third for the sheet
 sc = cv2.imread('layers2/sky.png'); sc = cv2.resize(sc[SH // 3: 2 * SH // 3], (FW, FH))
 comp = sc.astype(np.float32); tiles.append(comp.copy())
 for n in names:
-    f = cv2.imread(f'layers2/{n}.png', cv2.IMREAD_UNCHANGED).astype(np.float32); a = f[:, :, 3:4] / 255
+    f = cv2.imread(f'layers2/{n}.png', cv2.IMREAD_UNCHANGED).astype(np.float32)
+    if f.shape[1] < FW: f = np.concatenate([f, f[:, :FW - f.shape[1]]], 1)
+    a = f[:, :, 3:4] / 255
     tiles.append(f[:, :, :3] * a + checker(FH, FW) * (1 - a)); comp = f[:, :, :3] * a + comp * (1 - a)
 x, y, w, h = [round(v_) for v_ in geo['window']]
 cv2.rectangle(comp, (x, y), (x + w, y + h), (0, 0, 255), 4); tiles.append(comp)
