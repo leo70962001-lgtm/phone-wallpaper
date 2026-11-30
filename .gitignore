@@ -1,0 +1,10 @@
+# 參考截圖、影片抽格、中間檔（Klein／Gemini 板、對齊、截圖）只留在本機
+ref/
+work/
+renders/
+# 全尺寸圖層 PNG（網頁用的是 web/assets/*.webp）
+layers/
+# 對照用的參考鎖屏（?ref）不公開
+web/assets/_*
+.claude/
+__pycache__/

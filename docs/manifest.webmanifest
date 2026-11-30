@@ -1,0 +1,14 @@
+{
+  "name": "泳池小獵犬 立體桌布",
+  "short_name": "小獵犬桌布",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#2f86d6",
+  "theme_color": "#1a6fc0",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
