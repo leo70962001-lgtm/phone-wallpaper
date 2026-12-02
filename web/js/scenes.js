@@ -6,9 +6,11 @@
 // 一般桌布的鎖屏文字／時鐘位置（視窗比例）：照小獵犬那張量的
 const UI = { lock: 0.0745, date: 0.1085, lunar: 0.1357 };
 const CLOCK = [0.125, 0.115, 0.873, 0.444];
-// 清玻璃（使用者：「數字的玻璃質感參考之前增加玻璃質感的設定」）：看得到後面、有折射、倒角有亮暗邊、彩虹色散；
-// 顏色只留很淡（attenuationDistance 拉長）。比較見 notes/README.md。
-export const GLASS_CLEAR = { transmission: 0.92, roughness: 0.1, thickness: 0.8, dispersion: 5, iridescence: 0.3, envMapIntensity: 2.2, attenuationDistance: 0.6 };
+// 參考鎖屏（小獵犬原圖）的玻璃（使用者：「要一樣」「厚度也是」）：薄的霧面玻璃板、看得到後面的天空和雲、細細的亮邊。
+// 六張＋上傳的照片都用這個當預設；長按選單「玻璃設定」可以每張自己調（存在 localStorage），「重設」回到這裡。
+// 跟原圖並排比過三組（work/_glassref2.jpg）：乳白霧面、比天空亮、看得到後面的雲、薄板 → 這組。
+export const GLASS_REF = { transmission: 0.5, roughness: 0.38, thickness: 0.25, dispersion: 2.5, iridescence: 0.45, envMapIntensity: 1.6, attenuationDistance: 0.3 };
+export const GLASS_SHAPE = { depth: 0.012, bevel: 0.008 };   // 玻璃板的厚度、倒角（字高 = 1）：參考圖是薄板
 
 export const SCENES = [
   {
@@ -30,7 +32,7 @@ export const SCENES = [
     },
     // 兩行錯開（13 左上、46 右下），貓頭從「4」的下緣探進來；圓體
     clock: { rect: [0.2, 0.17, 0.86, 0.6], rot: { x: -0.1, y: -0.16 }, near: 0.12, font: 'ref', layout: { mode: 'stack', stagger: 0.45, gap: -0.04 },
-      tint: 0xfff0dc, glass: { roughness: 0.2, transmission: 0.86 } },   // 清玻璃＋一點霧面（白雲上才看得到），淡淡暖色
+      tint: 0xfff0dc, env: 'studio' },
     uiShadow: 'rgba(90, 60, 20, .35)', bg: [0xa9cdef, 0x15120d],
   },
   {
@@ -46,7 +48,7 @@ export const SCENES = [
     },
     // 一行細長字、大小一致，整塊稍微斜；電線桿跟電線從數字前面穿過（像華為的塔）
     clock: { rect: [0.1, 0.14, 0.9, 0.46], rot: { x: -0.06, y: -0.2, z: 0.01 }, ramp: [1, 1], near: 0.3, font: 'ref',
-      tint: 0xe6f1ff, glass: { roughness: 0.2, transmission: 0.86 } },   // 同上，淡淡的天空藍
+      tint: 0xe6f1ff, env: 'studio' },
     bg: [0x5d93d6, 0x0d1219],
   },
   {
@@ -65,7 +67,7 @@ export const SCENES = [
     },
     // 一行細長字；樹枝從右上垂下來蓋住「46」
     // 玻璃薄一點：厚玻璃會把後面的斜張橋折射成第二座塔（使用者圈出來的「重影」）
-    clock: { rect: [0.1, 0.15, 0.9, 0.47], rot: { x: -0.06, y: -0.22, z: 0.01 }, ramp: [1, 1], near: 0.15, font: 'ref', tint: 0xffe6cc, glass: { thickness: 0.5 } },
+    clock: { rect: [0.1, 0.15, 0.9, 0.47], rot: { x: -0.06, y: -0.22, z: 0.01 }, ramp: [1, 1], near: 0.15, font: 'ref', tint: 0xffe6cc },
     water: { caustic: 0, glint: [1.0, 0.78, 0.5], amp: 0.8 },
     uiShadow: 'rgba(70, 30, 10, .4)', bg: [0xd99a6c, 0x120c0a],
   },
@@ -97,7 +99,7 @@ export const SCENES = [
     },
     // 使用者畫的：兩行大字像房間裡的物件，下面那行站在地板上（牆前 0.07 → 地板那排在螢幕 0.917），乾燥花蓋住右下；
     // 琥珀色煙燻玻璃（淺色牆上白玻璃看不清：「數字明顯些」），影子落在陽光照到的牆上
-    clock: { rect: [0.24, 0.25, 0.76, 0.917], rot: { x: -0.03, y: -0.08 }, near: 0.0, font: 'ref', layout: { mode: 'stack', stagger: 0.12, gap: -0.02 }, tint: 0xf5e6cf },
+    clock: { rect: [0.24, 0.25, 0.76, 0.917], rot: { x: -0.03, y: -0.08 }, near: 0.0, font: 'ref', layout: { mode: 'stack', stagger: 0.12, gap: -0.02 }, tint: 0xf5e6cf, env: 'studio' },
     clockShadow: { mask: 'sunmask.webp', wall: 'wall', light: [0.7, -0.45, -0.55], opacity: 0.26, color: 0x6b5a48, order: 1.5 },
     ui: '#5a4a3b', uiShadow: 'rgba(255, 250, 240, .5)', bg: [0xe9e2d8, 0x141210],
   },
@@ -141,7 +143,7 @@ function poolSetup(geo) {
       { d: groundDepth(FH), u0: 0, u1: FW, v1: FH },                 // 地面最近那排：左右、下緣
       { d: groundDepth((VH + FH) / 2), u0: 0, u1: FW },
     ],
-    clock: { rect: [cx0, cy0, cx1, cy1], rot: { y: -0.5, z: 0.045 }, near: -0.08, font: 'ref' },
+    clock: { rect: [cx0, cy0, cx1, cy1], rot: { y: -0.5, z: 0.045 }, near: -0.08, font: 'ref', glass: GLASS_REF },
     ui: { lock: refF(141), date: refF(186), lunar: refF(222) },
     water: { horizon: VH, vanish: VV, cx: WIN.cx },
     bg: [0x2f86d6, 0x0c1522],
@@ -218,7 +220,7 @@ function genericSetup(geo, cfg) {
       return out;
     },
     clock: { rect: [WIN.x + cr[0] * WIN.w, fr(cr[1]), WIN.x + cr[2] * WIN.w, fr(cr[3])],
-      rot: cfg.clock?.rot || { y: -0.5, z: 0.045 }, near: cfg.clock?.near ?? -0.08, tint: cfg.clock?.tint, ramp: cfg.clock?.ramp, glass: { ...GLASS_CLEAR, ...(cfg.clock?.glass || {}) }, font: cfg.clock?.font, layout: cfg.clock?.layout },
+      rot: cfg.clock?.rot || { y: -0.5, z: 0.045 }, near: cfg.clock?.near ?? -0.08, tint: cfg.clock?.tint, ramp: cfg.clock?.ramp, glass: { ...GLASS_REF, ...(cfg.clock?.glass || {}) }, shape: cfg.clock?.shape, env: cfg.clock?.env || 'sky', font: cfg.clock?.font, layout: cfg.clock?.layout },
     ui: { lock: fr(UI.lock), date: fr(UI.date), lunar: fr(UI.lunar) },
     uiShadow: cfg.uiShadow, uiColor: cfg.ui,
     water: geo.horizon != null ? { horizon: geo.horizon, vanish: vv, cx: WIN.cx, ...(cfg.water || {}) } : null,

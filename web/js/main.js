@@ -10,7 +10,7 @@ import { GlassClock, loadClockFont } from './clock.js';
 import { makeWater } from './water.js';
 import { makePetals } from './petals.js';
 import { makeClockShadow } from './clockshadow.js';
-import { SCENES, setupScene } from './scenes.js';
+import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js';
 import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -70,6 +70,7 @@ const CLOCK_MAT0 = { att: clock.mat.attenuationColor.clone(), ramp: clock.ramp.s
 
 // ---------------------------------------------------------------- 目前的桌布
 let S = null, LAYERS = [], water = null, petals = null, cshadow = null, envTex = null, studioTex = null, sceneIdx = 0;
+let glassBase = null, glassUser = {};
 
 // 攝影棚環境（equirect canvas → PMREM）：天空色的亮頂、四條直立的柔光燈條、地平線以下深灰地板
 function makeStudioEnv(sky) {
@@ -182,6 +183,15 @@ async function buildScene(idx) {
   clock.setFont(await loadClockFont(fname), fname);
   clock.setLayout(S.clock.layout || {});
   clock.text = '';                                   // ramp／編排可能換了 → 重排
+  // 玻璃設定：這張的預設（＝參考圖的玻璃）＋使用者在「玻璃設定」調過的（存在 localStorage，每張分開）
+  glassBase = {
+    transmission: clock.mat.transmission, roughness: clock.mat.roughness, thickness: clock.mat.thickness,
+    envMapIntensity: clock.mat.envMapIntensity, iridescence: clock.mat.iridescence, dispersion: clock.mat.dispersion,
+    depth: S.clock.shape?.depth ?? GLASS_SHAPE.depth, bevel: S.clock.shape?.bevel ?? GLASS_SHAPE.bevel,
+    tint: '#' + clock.mat.attenuationColor.getHexString(), env: S.clock.env || 'sky',
+  };
+  try { glassUser = JSON.parse(localStorage.getItem(glassKey(idx)) || '{}'); } catch (e) { glassUser = {}; }
+  applyGlass(false);
   if (S.petals) petals = makePetals(scene, S.petals);
   // 時鐘投在牆上的影子（只在陽光照到的地方）
   if (S.clockShadow) cshadow = makeClockShadow(scene, clock, await tex(S.clockShadow.mask), S.clockShadow);
@@ -449,6 +459,62 @@ function markPicker() { strip.querySelectorAll('.th[data-i]').forEach((b) => b.c
 function openPicker(v) { picker.classList.toggle('open', v); markPicker(); }
 picker.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === picker) openPicker(false); });
 $('splitBtn').addEventListener('click', () => { setSplit(!split); markPicker(); });
+
+// ---------------------------------------------------------------- 玻璃設定（長按選單 →「玻璃設定」）：滑桿即時改、每張分開存
+const GLASS_UI = [
+  ['depth', '厚度', 0.002, 0.15, 0.001],
+  ['bevel', '倒角', 0, 0.05, 0.001],
+  ['transmission', '透明度', 0, 1, 0.01],
+  ['roughness', '霧面', 0, 0.7, 0.01],
+  ['thickness', '折射', 0, 1.5, 0.01],
+  ['envMapIntensity', '邊緣亮光', 0, 4, 0.05],
+  ['iridescence', '彩虹邊', 0, 1, 0.01],
+  ['dispersion', '色散', 0, 8, 0.1],
+];
+const TINTS = [['預設', null], ['冰藍', '#dff1ff'], ['暖白', '#fff1df'], ['粉', '#ffe3ec'], ['灰', '#c9cbd0'], ['琥珀', '#d9b98c']];
+function glassKey(i = sceneIdx) { return 'wall.glass.' + (SCENES[i] ? SCENES[i].id : ''); }
+function applyGlass(refit = true) {
+  const g = { ...glassBase, ...glassUser };
+  const { depth, bevel, tint, env, ...mat } = g;
+  Object.assign(clock.mat, mat);
+  clock.mat.envMap = env === 'studio' ? studioTex : null;        // null = 反射場景的天空（參考圖那樣）
+  clock.mat.attenuationColor.set(tint || glassBase.tint);
+  clock.mat.needsUpdate = true;
+  clock.setShape({ depth, bevel });
+  if (refit && view.w) { fitClock(); placeClockDepth(); }
+}
+const gp = document.createElement('div');
+gp.id = 'glassPanel';
+gp.innerHTML = `<div class="gsheet">
+  <div class="gtitle">玻璃設定<span>這張桌布</span></div>
+  ${GLASS_UI.map(([k, name, lo, hi, st]) => `<label class="grow"><span>${name}</span><input type="range" data-k="${k}" min="${lo}" max="${hi}" step="${st}"><b data-v="${k}"></b></label>`).join('')}
+  <div class="gtints">${TINTS.map(([n, c]) => `<button type="button" data-tint="${c || ''}" style="--c:${c || 'transparent'}">${n}</button>`).join('')}</div>
+  <div class="genv"><span>反光</span><button type="button" data-env="sky">天空</button><button type="button" data-env="studio">攝影棚（白背景看得清楚）</button></div>
+  <div class="gbtns"><button type="button" id="gReset">重設（照參考圖）</button><button type="button" id="gDone" class="pri">完成</button></div>
+</div>`;
+$('phone').appendChild(gp);
+function syncGlassPanel() {
+  const g = { ...glassBase, ...glassUser };
+  gp.querySelectorAll('input[data-k]').forEach((el) => { el.value = g[el.dataset.k]; });
+  gp.querySelectorAll('b[data-v]').forEach((el) => { const v = g[el.dataset.v]; el.textContent = Math.abs(v) < 0.2 && v !== 0 ? v.toFixed(3) : v.toFixed(2); });
+  gp.querySelectorAll('[data-tint]').forEach((el) => el.classList.toggle('on', (el.dataset.tint || null) === (glassUser.tint || null)));
+  gp.querySelectorAll('[data-env]').forEach((el) => el.classList.toggle('on', el.dataset.env === g.env));
+}
+const saveGlass = () => { try { localStorage.setItem(glassKey(), JSON.stringify(glassUser)); } catch (e) { /* 私密模式 */ } };
+gp.addEventListener('input', (e) => {
+  const k = e.target.dataset.k; if (!k) return;
+  glassUser[k] = +e.target.value; applyGlass(); syncGlassPanel(); saveGlass();
+});
+gp.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.env) { glassUser.env = b.dataset.env; applyGlass(); }
+  else if (b.dataset.tint != null && b.closest('.gtints')) { if (b.dataset.tint) glassUser.tint = b.dataset.tint; else delete glassUser.tint; applyGlass(); }
+  else if (b.id === 'gReset') { glassUser = {}; applyGlass(); }
+  else if (b.id === 'gDone') { gp.classList.remove('open'); return; }
+  syncGlassPanel(); saveGlass();
+});
+gp.addEventListener('pointerdown', (e) => e.stopPropagation());
+$('glassBtn').addEventListener('click', () => { openPicker(false); syncGlassPanel(); gp.classList.add('open'); });
 
 // ---------------------------------------------------------------- 輸入：臉（自動開）／拖曳／滑鼠／陀螺儀 — 全部不顯示
 const MOBILE = matchMedia('(pointer: coarse)').matches;

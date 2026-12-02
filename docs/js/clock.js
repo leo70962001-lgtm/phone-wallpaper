@@ -64,6 +64,15 @@ export class GlassClock extends THREE.Group {
     this.text = '';
   }
 
+  // 玻璃的厚度（擠出）跟倒角：玻璃設定的「厚度」「倒角」滑桿（字高 = 1）。null = 依字型的預設
+  setShape(opt) {
+    const key = JSON.stringify(opt || null);
+    if (key === this.shapeKey) return;
+    this.shapeKey = key; this.shapeOpt = opt || null;
+    for (const { geo } of this.cache.values()) geo.dispose();
+    this.cache.clear(); this.text = '';
+  }
+
   // { mode: 'line' | 'stack', stagger: 第二行往右挪（字寬的倍數）, gap: 行距（字高的倍數）, track: 字距 }
   setLayout(layout) { this.layout = { mode: 'line', ...layout }; this.text = ''; }
 
@@ -81,9 +90,12 @@ export class GlassClock extends THREE.Group {
       });
     }
     const round = this.fontName === 'rounded', thin = this.fontName === 'thin' || this.fontName === 'ref';
+    const o = this.shapeOpt || {};
+    const depth = o.depth ?? (round ? 0.03 : thin ? 0.05 : 0.018);
+    const bevel = o.bevel ?? (round ? 0.03 : thin ? 0.03 : 0.016);          // 倒角高（往前凸）
+    const bevelSize = Math.min(bevel * 0.5, thin ? 0.016 : 0.022);           // 倒角寬：細字筆畫細，不能太寬
     const geo = new THREE.ExtrudeGeometry(shapes, {
-      // 細字：筆畫細 → 玻璃做厚一點、倒角做高一點，邊緣才抓得到光、折射得到後面（玻璃感）
-      depth: round ? 0.03 : thin ? 0.05 : 0.018, bevelEnabled: true, bevelThickness: round ? 0.03 : thin ? 0.03 : 0.016, bevelSize: round ? 0.022 : thin ? 0.013 : 0.014,
+      depth: Math.max(0.001, depth), bevelEnabled: bevel > 0.0005, bevelThickness: bevel, bevelSize,
       bevelSegments: 6, curveSegments: 16,
     });
     geo.translate(0, -this.base * s, 0);

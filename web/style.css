@@ -84,10 +84,11 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
   box-shadow: 0 0 0 2px rgba(255, 255, 255, .25); transition: box-shadow .2s, transform .2s; }
 .th.on img { box-shadow: 0 0 0 3px #fff; transform: translateY(-3%); }
 .th span { display: block; margin-top: .5em; white-space: nowrap; }
-#splitBtn { display: block; margin: 4% auto 0; padding: .65em 1.6em; border: 0; border-radius: 999px; cursor: pointer;
+#splitBtn, #glassBtn { display: block; margin: 0; padding: .65em 1.4em; border: 0; border-radius: 999px; cursor: pointer;
   background: rgba(255, 255, 255, .3); color: #fff; font: 600 calc(var(--w) * .036) / 1 "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55); }
 #splitBtn.on { background: #fff; color: #1d6fd0; }
+.pbtns { display: flex; gap: 4%; justify-content: center; margin-top: 4%; }
 
 /* 選單：上傳自己的照片、刪掉自己的照片 */
 .th { position: relative; }
@@ -96,3 +97,28 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
   border: 2px dashed rgba(255, 255, 255, .7); font-size: calc(var(--w) * .1); font-weight: 300; margin: 0; }
 .th .del { position: absolute; top: -6%; right: -8%; width: 1.6em; height: 1.6em; border-radius: 50%; background: rgba(0, 0, 0, .65);
   color: #fff; font-style: normal; display: grid; place-items: center; font-size: 1.05em; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .7); }
+
+/* 玻璃設定面板（下方玻璃面板，上面的桌布即時變） */
+#glassPanel { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; pointer-events: none; }
+#glassPanel .gsheet { margin: 0 3% 3%; padding: 4% 5% 4.5%; border-radius: calc(var(--w) * .06); color: #fff;
+  background: rgba(20, 24, 30, .55); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), 0 12px 40px rgba(0, 0, 0, .35);
+  font: 500 calc(var(--w) * .034) / 1.3 "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  transform: translateY(115%); transition: transform .38s cubic-bezier(.2, .9, .25, 1); pointer-events: auto; }
+#glassPanel.open .gsheet { transform: none; }
+.gtitle { font-weight: 700; font-size: 1.12em; margin-bottom: .5em; }
+.gtitle span { font-weight: 500; opacity: .6; font-size: .8em; margin-left: .6em; }
+.grow { display: grid; grid-template-columns: 4.6em 1fr 3.4em; align-items: center; gap: .5em; margin: .18em 0; }
+.grow input { width: 100%; accent-color: #fff; }
+.grow b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; opacity: .85; }
+.gtints { display: flex; gap: .4em; flex-wrap: wrap; margin: .6em 0 .2em; }
+.gtints button { flex: 1; min-width: 3.6em; padding: .45em .2em; border: 0; border-radius: 999px; font: inherit; color: #fff; cursor: pointer;
+  background: linear-gradient(90deg, var(--c), var(--c)) , rgba(255, 255, 255, .14); background-size: .9em .9em; background-repeat: no-repeat; background-position: .55em 50%; padding-left: 1.6em; }
+.gtints button.on { box-shadow: inset 0 0 0 2px #fff; }
+.gbtns { display: flex; gap: 4%; margin-top: .7em; }
+.gbtns button { flex: 1; padding: .6em; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .18); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.gbtns button.pri { background: #fff; color: #1d6fd0; }
+.genv { display: flex; gap: .4em; align-items: center; margin: .5em 0 .1em; }
+.genv span { width: 4.6em; }
+.genv button { flex: 1; padding: .45em .3em; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .14); color: #fff; font: inherit; cursor: pointer; }
+.genv button.on { background: #fff; color: #1d6fd0; }
