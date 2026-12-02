@@ -5,13 +5,13 @@
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
 // 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
-import { FaceTracker } from './face.js?v=mx5w4svv';
-import { GlassClock, loadClockFont } from './clock.js?v=mx5w4svv';
-import { makeWater } from './water.js?v=mx5w4svv';
-import { makePetals } from './petals.js?v=mx5w4svv';
-import { makeClockShadow } from './clockshadow.js?v=mx5w4svv';
-import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mx5w4svv';
-import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mx5w4svv';
+import { FaceTracker } from './face.js?v=mx609ca5';
+import { GlassClock, loadClockFont } from './clock.js?v=mx609ca5';
+import { makeWater } from './water.js?v=mx609ca5';
+import { makePetals } from './petals.js?v=mx609ca5';
+import { makeClockShadow } from './clockshadow.js?v=mx609ca5';
+import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mx609ca5';
+import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mx609ca5';
 
 const $ = (id) => document.getElementById(id);
 // 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
@@ -115,7 +115,7 @@ async function buildScene(idx) {
     // 「拆圖的部分想辦法補圖」：拆開圖層時卡片的邊會露出來 → 背景卡片在碰到畫面邊的那幾邊往外延伸，
     // 貼圖用鏡射（MirroredRepeat）接下去。平常看不到（眼睛範圍照原本的卡片算），只有拆開時才補上。人／動物（前景、沒有地面格子）不延伸
     L.gext = null;
-    if (L.edges && !(L.front && !L.seg) && !L.drift && !/^(rider|girl|legs|dog|cat|people|vase|plants|curtain)$/.test(L.name)) {
+    if (L.edges && !(L.front && !L.seg) && !L.drift && !/^(rider|girl|legs|dog|cat|people|vase|plants|curtain|subject)$/.test(L.name)) {
       const [x0, y0, x1, y1] = L.ext || [0, 0, S.FW, S.FH], mx = 0.45 * S.FW, my = 0.3 * S.FH, e = L.edges;
       L.gext = [x0 - (e.includes('l') ? mx : 0), y0 - (e.includes('t') ? my : 0), x1 + (e.includes('r') ? mx : 0), y1 + (e.includes('b') ? my : 0)];
       const t = texs[i], [gx0, gy0, gx1, gy1] = L.gext;
