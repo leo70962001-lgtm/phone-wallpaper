@@ -38,18 +38,23 @@ export function makeClockShadow(scene, clock, sunTex, opts) {
   const light = new THREE.Vector3(...opts.light).normalize();       // 光前進的方向
   const P = new THREE.Matrix4(), M = new THREE.Matrix4();
   let zw = 0, built = '';
+  const proj = () => {
+    const lx = light.x / light.z, ly = light.y / light.z;
+    // P' = P − L (P.z − zw) / L.z，再往眼睛挪一點點（不會跟牆的圖層打架）
+    P.set(1, 0, -lx, lx * zw,
+      0, 1, -ly, ly * zw,
+      0, 0, 0, zw + 1e-5,
+      0, 0, 0, 1);
+  };
   return {
+    // 光的方向跟強度可以隨時換（午後窗光：依時間）
+    setLight(v, opacity) { light.set(v[0], v[1], v[2]).normalize(); proj(); if (opacity != null) uni.uOpacity.value = opacity; },
     // 牆在世界座標 z = zw（深度 d → z = −d）；view: main.js 的 view
     place(view, S, dWall) {
       zw = -dWall;
       const k = (view.D0 + dWall) / view.D0;
       uni.uMap.value.set(S.WIN.cx, S.WIN.cy, view.s * k, 0);
-      const lx = light.x / light.z, ly = light.y / light.z;
-      // P' = P − L (P.z − zw) / L.z，再往眼睛挪一點點（不會跟牆的圖層打架）
-      P.set(1, 0, -lx, lx * zw,
-        0, 1, -ly, ly * zw,
-        0, 0, 0, zw + 1e-5,
-        0, 0, 0, 1);
+      proj();
     },
     update() {
       const key = clock.text;

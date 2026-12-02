@@ -5,13 +5,13 @@
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
 // 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
-import { FaceTracker } from './face.js?v=mx5v9b34';
-import { GlassClock, loadClockFont } from './clock.js?v=mx5v9b34';
-import { makeWater } from './water.js?v=mx5v9b34';
-import { makePetals } from './petals.js?v=mx5v9b34';
-import { makeClockShadow } from './clockshadow.js?v=mx5v9b34';
-import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mx5v9b34';
-import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mx5v9b34';
+import { FaceTracker } from './face.js?v=mx5w4svv';
+import { GlassClock, loadClockFont } from './clock.js?v=mx5w4svv';
+import { makeWater } from './water.js?v=mx5w4svv';
+import { makePetals } from './petals.js?v=mx5w4svv';
+import { makeClockShadow } from './clockshadow.js?v=mx5w4svv';
+import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mx5w4svv';
+import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mx5w4svv';
 
 const $ = (id) => document.getElementById(id);
 // 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
@@ -112,6 +112,18 @@ async function buildScene(idx) {
   envTex?.dispose();
   S = s; LAYERS = s.layers; water = null; sceneIdx = idx;
   for (const [i, L] of LAYERS.entries()) {
+    // 「拆圖的部分想辦法補圖」：拆開圖層時卡片的邊會露出來 → 背景卡片在碰到畫面邊的那幾邊往外延伸，
+    // 貼圖用鏡射（MirroredRepeat）接下去。平常看不到（眼睛範圍照原本的卡片算），只有拆開時才補上。人／動物（前景、沒有地面格子）不延伸
+    L.gext = null;
+    if (L.edges && !(L.front && !L.seg) && !L.drift && !/^(rider|girl|legs|dog|cat|people|vase|plants|curtain)$/.test(L.name)) {
+      const [x0, y0, x1, y1] = L.ext || [0, 0, S.FW, S.FH], mx = 0.45 * S.FW, my = 0.3 * S.FH, e = L.edges;
+      L.gext = [x0 - (e.includes('l') ? mx : 0), y0 - (e.includes('t') ? my : 0), x1 + (e.includes('r') ? mx : 0), y1 + (e.includes('b') ? my : 0)];
+      const t = texs[i], [gx0, gy0, gx1, gy1] = L.gext;
+      t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+      t.repeat.set((gx1 - gx0) / (x1 - x0), (gy1 - gy0) / (y1 - y0));
+      t.offset.set((gx0 - x0) / (x1 - x0), (y1 - gy1) / (y1 - y0));
+      t.needsUpdate = true;
+    }
     const seg = L.seg || [1, 1];
     const g = new THREE.PlaneGeometry(1, 1, seg[0], seg[1]);
     // 照片圖層都留在「不透明」那一輪（玻璃的折射緩衝看得到它們），但用一般的 alpha 混合、照 renderOrder 由後往前畫
@@ -132,6 +144,48 @@ async function buildScene(idx) {
           .replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = texture2D( map, vMapUv - vec2( uDrift, 0. ) );\ndiffuseColor *= sampledDiffuseColor;');
       };
       m.customProgramCacheKey = () => 'cloud-drift';
+    }
+    if (L.swash) {
+      // 浪花打上沙灘再退回去（swash）：以浪花前緣 y = a·x + b（F px）為起點，往沙灘推 reach px，週期 period 秒
+      // 上沖快（ease-out，35 %）、回流慢；前緣有白色泡沫、水膜下的沙看起來被折射，退去後留下一段發亮的濕沙慢慢乾
+      const w = L.swash, [x0, y0, x1, y1] = L.ext || [0, 0, S.FW, S.FH], f2 = (n) => (+n).toFixed(3);
+      L.uSwash = { value: 0 };
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uSwT = L.uSwash;
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', `#include <common>
+uniform float uSwT;
+float swH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float swN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(swH(i), swH(i + vec2(1, 0)), f.x), mix(swH(i + vec2(0, 1)), swH(i + vec2(1, 1)), f.x), f.y); }
+float swEnv(float p) { return p < .35 ? 1. - pow(1. - p / .35, 2.) : pow(1. - (p - .35) / .65, 1.6); }`)
+          .replace('#include <map_fragment>', `
+  vec2 fp = vec2(${f2(x0)} + vMapUv.x * ${f2(x1 - x0)}, ${f2(y0)} + (1. - vMapUv.y) * ${f2(y1 - y0)});
+  float d = fp.y - (${f2(w.line[0])} * fp.x + ${f2(w.line[1])});              // 離浪花前緣多遠（往沙灘是正）
+  float T = ${f2(w.period)}, ph = fract(uSwT / T + .03 * sin(fp.x * .004));      // 沿著岸邊稍微不同步
+  float shape = .82 + .12 * sin(fp.x * .006 + 1.3) + .1 * (swN(vec2(fp.x * .012, floor(uSwT / T) * 3.1)) - .5);
+  float peak = ${f2(w.reach)} * shape;
+  float front = peak * swEnv(ph) + 6. * (swN(vec2(fp.x * .05, uSwT * .7)) - .5);
+  float cover = 1. - smoothstep(front - 3., front + 1., d);                       // 被水蓋住
+  float depthW = clamp(1. - d / max(front, 1.), 0., 1.);                          // 越靠海水越厚
+  vec2 wob = vec2(swN(fp * .05 + uSwT * .6), swN(fp * .05 - uSwT * .5)) - .5;
+  vec4 sampledDiffuseColor = texture2D(map, vMapUv + cover * wob * vec2(4. / ${f2(x1 - x0)}, 4. / ${f2(y1 - y0)}));
+  diffuseColor *= sampledDiffuseColor;
+  vec3 sand = diffuseColor.rgb;
+  // 濕沙：這一波推到的最遠處以內、水已經退掉的地方 → 變暗、發亮，慢慢乾
+  float back = step(.35, ph), wet = back * step(front, d) * (1. - smoothstep(peak - 6., peak + 4., d)) * (1. - (ph - .35) / .65 * .6);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.78, .76, .78) + vec3(.06, .05, .05), wet * .8);
+  // 水膜：透明、帶一點夕陽的天色，靠海那邊比較厚
+  vec3 waterC = vec3(.86, .80, .78);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(sand * .8, waterC, .3 + .25 * depthW), cover * (.22 + .38 * depthW));
+  diffuseColor.rgb += cover * vec3(1., .85, .7) * .12 * pow(swN(fp * vec2(.03, .2) + vec2(0., uSwT * .8)), 4.);   // 水膜上一點夕陽的反光
+  // 前緣的泡沫：一條破碎的白線，加上水膜上的蕾絲狀泡沫
+  float band = smoothstep(front - 16., front - 3., d) * cover;
+  float lace = smoothstep(.55, .8, swN(fp * vec2(.09, .16) + vec2(uSwT * .3, 0.)));
+  float foam = band * (.55 + .45 * swN(vec2(fp.x * .08, uSwT * .9))) + cover * lace * .25 * (1. - depthW * .5);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .97, .93), clamp(foam, 0., .9));`);
+      };
+      m.customProgramCacheKey = () => 'swash-' + (S.id || '') + L.name;
     }
     if (L.sway) {
       // 隨風輕擺（樹枝、窗簾）：離固定點越遠擺越多；只挪取樣位置，卡片本身不動
@@ -196,6 +250,7 @@ async function buildScene(idx) {
   if (S.petals) petals = makePetals(scene, S.petals);
   // 時鐘投在牆上的影子（只在陽光照到的地方）
   if (S.clockShadow) cshadow = makeClockShadow(scene, clock, await tex(S.clockShadow.mask), S.clockShadow);
+  setTimeout(applySun, 0);
   $('ui').style.setProperty('--shadow', S.uiShadow || 'rgba(0, 40, 90, .25)');
   $('ui').style.setProperty('--ui', S.uiColor || '#fff');
   if (window.__wall) window.__wall.DEPTH = S.DEPTH;
@@ -250,7 +305,7 @@ function backProject(u, v, d) {
 let spread = 1;                     // 拆開模式：深度倍率（動畫）
 function placeLayers() {
   for (const L of LAYERS) {
-    const [x0, y0, x1, y1] = L.ext || [0, 0, S.FW, S.FH];
+    const [x0, y0, x1, y1] = L.gext || L.ext || [0, 0, S.FW, S.FH];
     const pos = L.mesh.geometry.attributes.position, uv = L.mesh.geometry.attributes.uv;
     for (let i = 0; i < pos.count; i++) {
       const u = x0 + uv.getX(i) * (x1 - x0), v = y0 + (1 - uv.getY(i)) * (y1 - y0);
@@ -381,6 +436,39 @@ function lunarText(d) {
   const cn = String(dayRaw).match(/[初十廿卅一二三四五六七八九]+/);
   return mon + (cn ? cn[0] : '');
 }
+// ---------------------------------------------------------------- 依時間的太陽（午後窗光）
+// 窗戶在左邊（照片裡的光一直從左邊來）→ 太陽一整天都從左邊的窗照進來，只是高度跟斜度跟著時間變：
+// 早上／傍晚太陽低 → 光很斜、影子往右拉長；中午太陽高 → 影子短、往下；早晚偏金黃，晚上沒有直射光、整張變暗偏藍
+let sunTest = null;                                   // 測試：__wall.sunAt(14.5)
+function sunAt(h) {
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const day = sm(5.5, 7.2, h) * (1 - sm(17.6, 19.3, h));
+  const k = Math.min(1, Math.max(-1, (h - 12.5) / 6.5));             // −1 早上 … 1 傍晚
+  const el = Math.max(0.16, Math.cos(k * Math.PI / 2) * 1.0);        // 太陽高度（rad）
+  const side = 0.28 + 0.2 * k;                                       // 早上光比較貼著牆、傍晚比較正面
+  const L = [Math.cos(el) * (0.75 + side), -Math.sin(el), -0.6];     // 光前進的方向（往右、往下、進牆）
+  const gold = Math.pow(Math.abs(k), 2.2);                           // 越靠早晚越金黃
+  const tint = day > 0.02
+    ? [1, 1 - 0.12 * gold, 1 - 0.28 * gold].map((c, i) => c * (0.55 + 0.45 * day) + [0.32, 0.36, 0.5][i] * (1 - day) * 0.45)
+    : [0.32, 0.36, 0.5];
+  return { day, L, tint, k };
+}
+function applySun() {
+  if (!S || !S.sunByTime) { $('tint').style.background = 'transparent'; return; }
+  const d = new Date(), h = sunTest ?? (d.getHours() + d.getMinutes() / 60);
+  const sun = sunAt(h);
+  if (cshadow) cshadow.setLight(sun.L, (S.clockShadow.opacity ?? 0.3) * sun.day);
+  const lv = LAYERS.find((l) => l.name === S.sunByTime.leaves);
+  if (lv) {
+    // 樹影：光從左邊來時往右偏、從右邊來時往左偏；太陽低 → 影子拉長往下（F px → 公尺）
+    const sh = S.sunByTime.shift, ref = { L: S.clockShadow.light };   // 照片裡的光＝原本的光向量
+    lv.mesh.position.x = (sun.L[0] / -sun.L[2] - ref.L[0] / -ref.L[2]) * sh * view.s;
+    lv.mesh.position.y = (sun.L[1] / -sun.L[2] - ref.L[1] / -ref.L[2]) * sh * view.s;
+    lv.mesh.material.opacity = 0.25 + 0.75 * sun.day;         // 不切 transparent：還是在不透明那一輪（CustomBlending 照樣吃 opacity），玻璃才折射得到
+  }
+  const [r, g, b] = sun.tint.map((c) => Math.round(Math.min(1, c) * 255));
+  $('tint').style.background = `rgb(${r}, ${g}, ${b})`;
+}
 function tickDate() {
   const d = new Date();
   if (d.getMinutes() === lastMin) return;
@@ -388,6 +476,7 @@ function tickDate() {
   $('date').textContent = `${d.getMonth() + 1}月${d.getDate()}日 ${fmtWeek.format(d)}`;
   $('lunar').textContent = lunarText(d);
   if (view.w && !frozenTime) clock.setText(timeText(d));
+  applySun();
 }
 
 // ---------------------------------------------------------------- camera
@@ -633,6 +722,7 @@ function animate(t) {
   for (const L of LAYERS) {
     if (L.uDrift) L.uDrift.value = (t * L.drift / L.period) % 1;     // 真實速度（F px／秒）
     if (L.uSway) L.uSway.value = t;
+    if (L.uSwash) L.uSwash.value = t;
     if (L.bob && L.kpx) {
       const b = L.bob, w = 2 * Math.PI * b.f;
       L.mesh.position.set(Math.sin(t * w * 0.71 + 0.6) * (b.x || 0) * L.kpx, -Math.sin(t * w) * (b.y || 0) * L.kpx, 0);
@@ -723,7 +813,7 @@ window.__wall = {
   view, eye, clock, camera, tracker, eyeBounds, refit: () => fitClock(),
   get S() { return S; }, get LAYERS() { return LAYERS; }, get water() { return water; }, get petals() { return petals; },
   DEPTH: S.DEPTH, MOTION, relayout: () => { placeLayers(); fitClock(); },
-  get scenes() { return SCENES.map((c) => c.id); }, addPhoto, scene: (id) => { const i = SCENES.findIndex((c) => c.id === id); return i < 0 ? null : (switching = false, buildScene(i).then(markPicker)); },
+  get scenes() { return SCENES.map((c) => c.id); }, sunAt: (h) => { sunTest = h; applySun(); return sunAt(h ?? 12); }, addPhoto, scene: (id) => { const i = SCENES.findIndex((c) => c.id === id); return i < 0 ? null : (switching = false, buildScene(i).then(markPicker)); },
   state: () => ({ camState, mode, faceEye: tracker.eye, spread, scene: SCENES[sceneIdx].id }),
   advance: (sec) => { t += sec; animate(t); return t; },
   // 測試：眼睛直接跳過去（一樣套用不穿幫的範圍），回傳實際用的位置

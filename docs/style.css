@@ -128,3 +128,6 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
   background: rgba(0, 0, 0, .45); color: #fff; font: 600 calc(var(--w) * .03) / 1.3 "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   white-space: nowrap; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 2; }
 #splitHint.show { opacity: 1; }
+
+/* 依時間的光色（午後窗光那張）：乘上去的一層顏色，不擋操作 */
+#tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; background: transparent; transition: background 1.5s; }

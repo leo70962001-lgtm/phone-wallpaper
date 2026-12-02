@@ -121,11 +121,13 @@ export const SCENES = [
       sky: { depth: 1.6 },
       clouds: { depth: 1.0, drift: 1.4 },
       sea: { ground: [775, 0.95, 1840, 0.12], water: true },
-      shore: { ground: [1074, 0.2, 1840, -0.04], front: true },
+      shore: { ground: [1074, 0.2, 1840, -0.04], front: true , swash: { reach: 150, period: 9 } },   // 「慢慢打上來，再退回去」：浪花沿著浪花前緣往沙灘上推、再退回去
     },
     // 數字站在浪花前緣上（使用者畫的線）：一行高窄字，底線沿著浪花前緣（右邊高 ≈ 9°），左邊近一點、大一點；
     // 濕沙灘在前面蓋住數字的腳；時鐘的深度 = 浪花前緣那排的深度
-    clock: { rect: [0.07, 0.24, 0.93, 0.68], rot: { x: 0, y: -0.08, z: 0 }, ramp: [1.08, 0.92], layout: { baseSlope: 0.07 }, near: 0.15, font: 'ref', tint: 0xffe2c8 },
+    // 「這也是」（使用者畫的 pass line：上緣往右下 0.21、下緣往右上 0.25 → 往右收、右邊遠）：整個時鐘在 3D 裡轉（右邊往後 y 0.74）
+    // ＋往右漸小 1 → 0.76，筆畫直立、字距跟原本一樣緊；字框四角貼線 RMS 6.5 px（504 寬）
+    clock: { rect: [0.0381, 0.2536, 0.8959, 0.6989], rot: { x: 0.0362, y: 0.74, z: 0 }, ramp: [1, 0.76], layout: { track: 0.9525 }, near: 0.15, font: 'ref', tint: 0xffe2c8 },
     water: { caustic: 0, glint: [1.0, 0.84, 0.62], amp: 0.9 },
     uiShadow: 'rgba(80, 40, 30, .35)', bg: [0xe8b89a, 0x120d0c],
   },
@@ -143,6 +145,8 @@ export const SCENES = [
     // 琥珀色煙燻玻璃（淺色牆上白玻璃看不清：「數字明顯些」），影子落在陽光照到的牆上
     clock: { rect: [0.24, 0.25, 0.76, 0.917], rot: { x: -0.03, y: -0.08 }, near: 0.0, font: 'ref', layout: { mode: 'stack', stagger: 0.12, gap: -0.02 }, tint: 0xf5e6cf, env: 'studio' },
     clockShadow: { mask: 'sunmask.webp', wall: 'wall', light: [0.7, -0.45, -0.55], opacity: 0.26, color: 0x6b5a48, order: 1.5 },
+    // 「根據時間做出光的方向變化」：太陽依現在的時間移動 → 時鐘的影子方向／長短、樹影的位置、整張的光色都跟著變（早上暖、中午白、傍晚橘、晚上暗藍）
+    sunByTime: { leaves: 'leaves', shift: 110 },
     ui: '#5a4a3b', uiShadow: 'rgba(255, 250, 240, .5)', bg: [0xe9e2d8, 0x141210],
   },
 ];
@@ -206,7 +210,8 @@ function genericSetup(geo, cfg) {
   const layers = geo.layers.map((gl) => {
     const c = cfg.layers[gl.name] || {};
     const L = { name: gl.name, url: cfg.urls?.[gl.name] || `${cfg.dir}/${gl.name}.webp`, ext: gl.ext, edges: gl.edges || '', front: !!c.front,
-      drift: c.drift, period: gl.period, bob: c.bob, water: !!c.water, sway: c.sway };
+      drift: c.drift, period: gl.period, bob: c.bob, water: !!c.water, sway: c.sway,
+      swash: c.swash && geo.foamLine ? { ...c.swash, line: geo.foamLine } : null };
     if (gl.grid) {
       // 深度格子（build 腳本算好的，例如巷子的走廊透視）：雙線性內插 × scale
       const { nx, ny, d } = gl.grid;
@@ -270,7 +275,7 @@ function genericSetup(geo, cfg) {
     uiShadow: cfg.uiShadow, uiColor: cfg.ui,
     water: geo.horizon != null ? { horizon: geo.horizon, vanish: vv, cx: WIN.cx, ...(cfg.water || {}) } : null,
     bg: cfg.bg || [0x2f86d6, 0x0c1522],
-    petals: cfg.petals,
+    petals: cfg.petals, sunByTime: cfg.sunByTime,
     clockShadow: cfg.clockShadow && { ...cfg.clockShadow, mask: `${cfg.dir}/${cfg.clockShadow.mask}`, ext: cfg.clockShadow.ext || [0, 0, FW, FH] },
   };
 }
