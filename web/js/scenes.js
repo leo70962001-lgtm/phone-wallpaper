@@ -29,7 +29,7 @@ export const SCENES = [
       curtain: { depth: -0.1, front: true, sway: { ax: 100, ay: 0, r: 1500, amp: 5, f: 0.11, k: 0.004, byY: true } },
     },
     // 兩行錯開（13 左上、46 右下），貓頭從「4」的下緣探進來；圓體
-    clock: { rect: [0.2, 0.17, 0.86, 0.6], rot: { x: -0.1, y: -0.16 }, near: 0.12, font: 'thin', layout: { mode: 'stack', stagger: 0.45, gap: -0.04 },
+    clock: { rect: [0.2, 0.17, 0.86, 0.6], rot: { x: -0.1, y: -0.16 }, near: 0.12, font: 'ref', layout: { mode: 'stack', stagger: 0.45, gap: -0.04 },
       tint: 0xfff0dc, glass: { roughness: 0.2, transmission: 0.86 } },   // 清玻璃＋一點霧面（白雲上才看得到），淡淡暖色
     uiShadow: 'rgba(90, 60, 20, .35)', bg: [0xa9cdef, 0x15120d],
   },
@@ -45,7 +45,7 @@ export const SCENES = [
       dog: { depth: -0.02, front: true },
     },
     // 一行細長字、大小一致，整塊稍微斜；電線桿跟電線從數字前面穿過（像華為的塔）
-    clock: { rect: [0.1, 0.14, 0.9, 0.46], rot: { x: -0.06, y: -0.2, z: 0.01 }, ramp: [1, 1], near: 0.3, font: 'thin',
+    clock: { rect: [0.1, 0.14, 0.9, 0.46], rot: { x: -0.06, y: -0.2, z: 0.01 }, ramp: [1, 1], near: 0.3, font: 'ref',
       tint: 0xe6f1ff, glass: { roughness: 0.2, transmission: 0.86 } },   // 同上，淡淡的天空藍
     bg: [0x5d93d6, 0x0d1219],
   },
@@ -65,7 +65,7 @@ export const SCENES = [
     },
     // 一行細長字；樹枝從右上垂下來蓋住「46」
     // 玻璃薄一點：厚玻璃會把後面的斜張橋折射成第二座塔（使用者圈出來的「重影」）
-    clock: { rect: [0.1, 0.15, 0.9, 0.47], rot: { x: -0.06, y: -0.22, z: 0.01 }, ramp: [1, 1], near: 0.15, font: 'thin', tint: 0xffe6cc, glass: { thickness: 0.5 } },
+    clock: { rect: [0.1, 0.15, 0.9, 0.47], rot: { x: -0.06, y: -0.22, z: 0.01 }, ramp: [1, 1], near: 0.15, font: 'ref', tint: 0xffe6cc, glass: { thickness: 0.5 } },
     water: { caustic: 0, glint: [1.0, 0.78, 0.5], amp: 0.8 },
     uiShadow: 'rgba(70, 30, 10, .4)', bg: [0xd99a6c, 0x120c0a],
   },
@@ -81,7 +81,7 @@ export const SCENES = [
     },
     // 數字站在浪花前緣上（使用者畫的線）：一行高窄字，底線沿著浪花前緣（右邊高 ≈ 9°），左邊近一點、大一點；
     // 濕沙灘在前面蓋住數字的腳；時鐘的深度 = 浪花前緣那排的深度
-    clock: { rect: [0.07, 0.24, 0.93, 0.68], rot: { x: 0, y: -0.08, z: 0 }, ramp: [1.08, 0.92], layout: { baseSlope: 0.07 }, near: 0.15, font: 'thin', tint: 0xffe2c8 },
+    clock: { rect: [0.07, 0.24, 0.93, 0.68], rot: { x: 0, y: -0.08, z: 0 }, ramp: [1.08, 0.92], layout: { baseSlope: 0.07 }, near: 0.15, font: 'ref', tint: 0xffe2c8 },
     water: { caustic: 0, glint: [1.0, 0.84, 0.62], amp: 0.9 },
     uiShadow: 'rgba(80, 40, 30, .35)', bg: [0xe8b89a, 0x120d0c],
   },
@@ -97,7 +97,7 @@ export const SCENES = [
     },
     // 使用者畫的：兩行大字像房間裡的物件，下面那行站在地板上（牆前 0.07 → 地板那排在螢幕 0.917），乾燥花蓋住右下；
     // 琥珀色煙燻玻璃（淺色牆上白玻璃看不清：「數字明顯些」），影子落在陽光照到的牆上
-    clock: { rect: [0.24, 0.25, 0.76, 0.917], rot: { x: -0.03, y: -0.08 }, near: 0.0, font: 'thin', layout: { mode: 'stack', stagger: 0.12, gap: -0.02 }, tint: 0xf5e6cf },
+    clock: { rect: [0.24, 0.25, 0.76, 0.917], rot: { x: -0.03, y: -0.08 }, near: 0.0, font: 'ref', layout: { mode: 'stack', stagger: 0.12, gap: -0.02 }, tint: 0xf5e6cf },
     clockShadow: { mask: 'sunmask.webp', wall: 'wall', light: [0.7, -0.45, -0.55], opacity: 0.26, color: 0x6b5a48, order: 1.5 },
     ui: '#5a4a3b', uiShadow: 'rgba(255, 250, 240, .5)', bg: [0xe9e2d8, 0x141210],
   },
@@ -141,7 +141,7 @@ function poolSetup(geo) {
       { d: groundDepth(FH), u0: 0, u1: FW, v1: FH },                 // 地面最近那排：左右、下緣
       { d: groundDepth((VH + FH) / 2), u0: 0, u1: FW },
     ],
-    clock: { rect: [cx0, cy0, cx1, cy1], rot: { y: -0.5, z: 0.045 }, near: -0.08 },
+    clock: { rect: [cx0, cy0, cx1, cy1], rot: { y: -0.5, z: 0.045 }, near: -0.08, font: 'ref' },
     ui: { lock: refF(141), date: refF(186), lunar: refF(222) },
     water: { horizon: VH, vanish: VV, cx: WIN.cx },
     bg: [0x2f86d6, 0x0c1522],

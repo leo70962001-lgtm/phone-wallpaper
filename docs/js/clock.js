@@ -3,7 +3,7 @@
 // 編排（參考華為 HarmonyOS「3D 空間壁紙」的數字分析，見 notes/README.md）：
 //   line  一行 HH:MM（可選左小右大的 ramp，小獵犬那張用）
 //   stack 兩行錯開：HH 在左上、MM 在右下（主體可以從兩行中間穿過，像飛機那張）
-// 字型：antonio（細長窄體粗字，小獵犬那張）、thin（Antonio 300，華為鎖屏那種細長高字）、rounded（Nunito 800，圓頭）
+// 字型：ref（Antonio 400，小獵犬參考鎖屏的字，全部桌布預設）、thin（Antonio 300）、antonio（700）、rounded（Nunito 800，圓頭）
 import * as THREE from 'three';
 import { TTFLoader } from 'three/addons/loaders/TTFLoader.js';
 import { Font } from 'three/addons/loaders/FontLoader.js';
@@ -11,6 +11,9 @@ import { Font } from 'three/addons/loaders/FontLoader.js';
 const FONTS = {   // 都是 OFL（@fontsource）
   antonio: 'https://cdn.jsdelivr.net/npm/@fontsource/antonio/files/antonio-latin-700-normal.woff',
   thin: 'https://cdn.jsdelivr.net/npm/@fontsource/antonio/files/antonio-latin-300-normal.woff',   // 華為那種細長的高字
+  // 小獵犬參考鎖屏的字（使用者：「狗這張的時間的 font」「以圖為主」）：跟原圖比對 700／500／400／300 → 400 最像
+  //（6 的圈約字寬的 1/5、字腔大而長）；冒號換成圓點
+  ref: 'https://cdn.jsdelivr.net/npm/@fontsource/antonio/files/antonio-latin-400-normal.woff',
   rounded: 'https://cdn.jsdelivr.net/npm/@fontsource/nunito/files/nunito-latin-800-normal.woff',
 };
 const fontCache = new Map();
@@ -67,8 +70,17 @@ export class GlassClock extends THREE.Group {
   glyph(ch) {
     if (this.cache.has(ch)) return this.cache.get(ch);
     const s = 1 / this.digitH;
-    const shapes = this.font.generateShapes(ch, s);
-    const round = this.fontName === 'rounded', thin = this.fontName === 'thin';
+    let shapes = this.font.generateShapes(ch, s);
+    if (ch === ':') {
+      // 冒號：參考鎖屏是兩個圓點（Antonio 是方的）→ 每個點換成同中心、同大小的圓
+      shapes = shapes.map((sh) => {
+        const pts = sh.getPoints(8); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+        const c = new THREE.Shape(); c.absarc((x0 + x1) / 2, (y0 + y1) / 2, Math.max(x1 - x0, y1 - y0) / 2 * 1.05, 0, Math.PI * 2, false);
+        return c;
+      });
+    }
+    const round = this.fontName === 'rounded', thin = this.fontName === 'thin' || this.fontName === 'ref';
     const geo = new THREE.ExtrudeGeometry(shapes, {
       // 細字：筆畫細 → 玻璃做厚一點、倒角做高一點，邊緣才抓得到光、折射得到後面（玻璃感）
       depth: round ? 0.03 : thin ? 0.05 : 0.018, bevelEnabled: true, bevelThickness: round ? 0.03 : thin ? 0.03 : 0.016, bevelSize: round ? 0.022 : thin ? 0.013 : 0.014,

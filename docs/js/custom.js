@@ -209,7 +209,7 @@ function buildUI(root) {
   d.innerHTML = `<canvas id="edc"></canvas>
     <div class="edbar">
       <div class="edhint">藍色的是主體（會在時間前面）。點一下照片可以換主體</div>
-      <div class="edrow"><button data-font="thin">細字</button><button data-font="rounded">圓字</button><button data-mode="line">一行</button><button data-mode="stack">兩行</button></div>
+      <div class="edrow"><button data-font="ref">細字</button><button data-font="rounded">圓字</button><button data-mode="line">一行</button><button data-mode="stack">兩行</button></div>
       <label class="edrow">時間高低 <input id="edpos" type="range" min="0" max="100" value="50"></label>
       <div class="edrow"><button id="edCancel">取消</button><button id="edOk" class="pri">完成</button></div>
     </div>
@@ -275,7 +275,7 @@ export async function editPhoto(file, root, count) {
     // 視窗：照片裡最大的手機比例框（×0.88），水平方向對準主體
     let ww = Math.min(W, H * ASPECT), wh = ww / ASPECT; ww *= MARGIN; wh *= MARGIN;
     const winFor = (px) => [Math.min(W - ww - (W - ww) * 0.0, Math.max(0, px * W - ww / 2)), (H - wh) / 2, ww, wh];
-    const state = { W, H, img, font: 'thin', mode: 'line', pos: 50 };
+    const state = { W, H, img, font: 'ref', mode: 'line', pos: 50 };
     const cut = (p) => { pt = p; state.mask = keepComponent(resample(cutAt(img, p), W, H), W, H, p); state.win = winFor(p.x); };
     cut(pt);
     ui.busy.classList.remove('on');
