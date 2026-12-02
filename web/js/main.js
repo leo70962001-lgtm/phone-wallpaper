@@ -13,6 +13,9 @@ import { makeClockShadow } from './clockshadow.js';
 import { SCENES, setupScene } from './scenes.js';
 
 const $ = (id) => document.getElementById(id);
+// 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
+const VER = new URL(import.meta.url).searchParams.get('v');
+const vurl = (u) => VER ? u + (u.includes('?') ? '&' : '?') + 'v=' + VER : u;
 
 // 晃動幅度（2026-12-02 第二次，依使用者錄影＋網路參考；詳細見 notes/README.md）：
 //   參考：iOS 26 Spatial Scenes ≈ 3 %、Apple MotionEffects 範例背景 ±25 pt 橫／±32 pt 直、Fire Phone ≈ 15–25 %、
@@ -51,7 +54,7 @@ scene.add(sun);
 const pmrem = new THREE.PMREMGenerator(renderer);
 
 const loader = new THREE.TextureLoader();
-const tex = (url) => new Promise((res, rej) => loader.load(url, (t) => {
+const tex = (url) => new Promise((res, rej) => loader.load(vurl(url), (t) => {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   res(t);
@@ -68,7 +71,7 @@ let S = null, LAYERS = [], water = null, petals = null, cshadow = null, envTex =
 
 async function buildScene(idx) {
   const cfg = SCENES[idx];
-  const geo = await (await fetch(cfg.geo)).json();
+  const geo = await (await fetch(vurl(cfg.geo))).json();
   const s = setupScene(cfg, geo);
   const texs = await Promise.all(s.layers.map((L) => tex(L.url)));
   // 舊的拿掉

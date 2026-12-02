@@ -5,14 +5,17 @@
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
 // 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
-import { FaceTracker } from './face.js';
-import { GlassClock, loadClockFont } from './clock.js';
-import { makeWater } from './water.js';
-import { makePetals } from './petals.js';
-import { makeClockShadow } from './clockshadow.js';
-import { SCENES, setupScene } from './scenes.js';
+import { FaceTracker } from './face.js?v=mx5pzw5r';
+import { GlassClock, loadClockFont } from './clock.js?v=mx5pzw5r';
+import { makeWater } from './water.js?v=mx5pzw5r';
+import { makePetals } from './petals.js?v=mx5pzw5r';
+import { makeClockShadow } from './clockshadow.js?v=mx5pzw5r';
+import { SCENES, setupScene } from './scenes.js?v=mx5pzw5r';
 
 const $ = (id) => document.getElementById(id);
+// 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
+const VER = new URL(import.meta.url).searchParams.get('v');
+const vurl = (u) => VER ? u + (u.includes('?') ? '&' : '?') + 'v=' + VER : u;
 
 // 晃動幅度（2026-12-02 第二次，依使用者錄影＋網路參考；詳細見 notes/README.md）：
 //   參考：iOS 26 Spatial Scenes ≈ 3 %、Apple MotionEffects 範例背景 ±25 pt 橫／±32 pt 直、Fire Phone ≈ 15–25 %、
@@ -51,7 +54,7 @@ scene.add(sun);
 const pmrem = new THREE.PMREMGenerator(renderer);
 
 const loader = new THREE.TextureLoader();
-const tex = (url) => new Promise((res, rej) => loader.load(url, (t) => {
+const tex = (url) => new Promise((res, rej) => loader.load(vurl(url), (t) => {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   res(t);
@@ -68,7 +71,7 @@ let S = null, LAYERS = [], water = null, petals = null, cshadow = null, envTex =
 
 async function buildScene(idx) {
   const cfg = SCENES[idx];
-  const geo = await (await fetch(cfg.geo)).json();
+  const geo = await (await fetch(vurl(cfg.geo))).json();
   const s = setupScene(cfg, geo);
   const texs = await Promise.all(s.layers.map((L) => tex(L.url)));
   // 舊的拿掉
