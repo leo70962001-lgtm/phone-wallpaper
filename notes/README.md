@@ -198,3 +198,8 @@
   背景上遠下近（0.5→0.18）、主體 −0.04、時鐘預設放在主體頭頂後面；背景亮就用帶色玻璃 → IndexedDB 存，選單裡可以刪（×）。
   坑：按鈕拿到焦點會把 #phone 捲上去（整個畫面錯位）→ `overflow: clip` + 關編輯器時 scrollTop = 0。
 - 「數字的 font 參考這個」（華為 23:45 那格：細長高字、霧面）：新增 `thin` = Antonio 300（倒角變小），五張新桌布都改成細字；小獵犬保留原本的粗字。
+- 每層的立體起伏（使用者同意下載 Depth Anything 3 mono large 1.24 GB → ComfyUI models/geometry_estimation）：
+  `tools/da3.py` 對 5 張的 base 出深度圖（`work/da3/out/<id>_depth.png`，亮 = 近，天空剪掉）→ `tools/relief.py`：
+  每一層在自己的深度區間 [近, 遠] 裡照 DA3 排遠近（3–97 % 百分位正規化）→ 深度格子寫進 scene.json（`layers[].grid`，前端雙線性內插）。
+  區間：貓 town 0.30–0.95、cat −0.065…−0.03、plants；巷弄 town −0.03…0.9；夕陽 skyline 0.8–1.0、water 0.12–0.9、embank、branch −0.17…−0.07；
+  海 sea 0.15–0.95、shore −0.05…0.2；牆 floor、vase。層跟層的前後還是由區間決定（時鐘夾在中間不會亂）。
