@@ -140,7 +140,7 @@ geo = {
         {'name': 'sky', 'ext': [-W, -H, 2 * W, 2 * H]},
         {'name': 'clouds', 'ext': [-W, 0, 2 * W, H], 'period': per},
         {'name': 'town', 'edges': 'lrb', 'grid': {'nx': NX, 'ny': NY, 'd': grid}},
-        {'name': 'wires', 'edges': 't', 'depth': round(wire_d, 3)},
+        {'name': 'wires', 'edges': '', 'depth': round(wire_d, 3)},
         {'name': 'dog', 'edges': ''},
     ],
 }

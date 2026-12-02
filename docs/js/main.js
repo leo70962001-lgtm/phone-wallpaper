@@ -22,12 +22,14 @@ const $ = (id) => document.getElementById(id);
 //   大積雲左右擺 ±22 % 畫面寬、上下 ±10 % 畫面高。
 // 現在（頭偏 5 cm）：大積雲 ≈ 10 % 畫面寬、地平線小雲／天空 ≈ 15 %、狗反方向 ≈ 3 %、時鐘 ≈ 4.5°；
 //   上下每 cm 只有左右的 0.6 倍（大積雲 ≈ 3 % 畫面高）；上限：大積雲左右最多 ±11 %、上下 ±3.3 %。
+// 2026-12-02 第三次（使用者：「轉動幅度可以再大 1.2 左右，再滑順」）：倍率與上限都 ×1.2，
+//   追臉的彈簧放軟（18 → 11 /s，約 0.1 s 的時間常數 → 雜訊被濾掉、動作像滑過去），速度上限跟著放大。
 const MOTION = {
-  gainX: 0.5, gainY: 0.3,                 // 頭（臉）移動 → 眼睛移動的倍率；上下 = 左右 × 0.6
-  capX: 0.028, capY: 0.016, idle: 0.008,  // 眼睛的柔性上限（公尺）：上下約左右的一半多
-  dead: 0.006,                            // 頭的微動（< 6 mm）幾乎不動，避免追蹤雜訊抖動
-  faceHold: 400, faceBack: 1200,          // 看不到臉：先停 0.4 s，再以 1.2 s 時間常數回正中
-  springFace: 18, spring: 8, vmax: 0.12,  // 彈簧角頻率（1/s）、眼睛最大速度（m/s）→ 不會一格跳很遠
+  gainX: 0.6, gainY: 0.36,                    // 頭（臉）移動 → 眼睛移動的倍率；上下 = 左右 × 0.6
+  capX: 0.0336, capY: 0.0192, idle: 0.0096,   // 眼睛的柔性上限（公尺）：上下約左右的一半多
+  dead: 0.006,                                // 頭的微動（< 6 mm）幾乎不動，避免追蹤雜訊抖動
+  faceHold: 400, faceBack: 1200,              // 看不到臉：先停 0.4 s，再以 1.2 s 時間常數回正中
+  springFace: 11, spring: 7, vmax: 0.15,      // 彈簧角頻率（1/s）、眼睛最大速度（m/s）→ 不會一格跳很遠
 };
 // 系統開了「減少動態效果」→ 晃動只留 30 %
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) { MOTION.gainX *= 0.3; MOTION.gainY *= 0.3; MOTION.idle = 0; }
@@ -140,7 +142,11 @@ async function buildScene(idx) {
   // 玻璃：亮的天空（白雲）上，白色磨砂玻璃看不清 → 那幾張用比較透、帶一點暖灰的玻璃
   Object.assign(clock.mat, CLOCK_MAT0.glass, S.clock.glass || {});
   clock.ramp = S.clock.ramp || CLOCK_MAT0.ramp;
-  clock.text = '';                                   // ramp 可能換了 → 重排
+  // 數字編排：字型、一行／兩行錯開（scenes.js 的 clock.font / clock.layout）
+  const fname = S.clock.font || 'antonio';
+  clock.setFont(await loadClockFont(fname), fname);
+  clock.setLayout(S.clock.layout || {});
+  clock.text = '';                                   // ramp／編排可能換了 → 重排
   if (S.petals) petals = makePetals(scene, S.petals);
   // 時鐘投在牆上的影子（只在陽光照到的地方）
   if (S.clockShadow) cshadow = makeClockShadow(scene, clock, await tex(S.clockShadow.mask), S.clockShadow);
@@ -258,7 +264,7 @@ const deadZone = (x) => x * x * x / (x * x + MOTION.dead * MOTION.dead);
 let clockFit = null;
 function fitClock() {
   clock.setText(frozenTime || timeText());
-  clock.rotation.set(0, S.clock.rot.y, S.clock.rot.z);
+  clock.rotation.set(S.clock.rot.x || 0, S.clock.rot.y, S.clock.rot.z || 0);
   const [x0, y0, x1, y1] = S.clock.rect, WIN = S.WIN;
   const tw = (x1 - x0) * view.s, th = (y1 - y0) * view.s;            // 目標：螢幕上的寬高（公尺）
   const tcx = ((x0 + x1) / 2 - WIN.cx) * view.s, tcy = -((y0 + y1) / 2 - WIN.cy) * view.s;

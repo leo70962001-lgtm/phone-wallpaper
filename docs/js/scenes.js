@@ -25,7 +25,9 @@ export const SCENES = [
       cat: { depth: -0.045, front: true },
       curtain: { depth: -0.1, front: true, sway: { ax: 100, ay: 0, r: 1500, amp: 5, f: 0.11, k: 0.004, byY: true } },
     },
-    clock: { rect: [0.21, 0.12, 0.84, 0.53], near: 0.12, tint: 0x9a8670, glass: { transmission: 0.8, roughness: 0.22, thickness: 0.45 } },
+    // 兩行錯開（13 左上、46 右下），貓頭從「4」的下緣探進來；圓體
+    clock: { rect: [0.2, 0.17, 0.86, 0.6], rot: { x: -0.1, y: -0.16 }, near: 0.12, font: 'rounded', layout: { mode: 'stack', stagger: 0.45, gap: -0.04 },
+      tint: 0x7a6650, glass: { transmission: 0.85, roughness: 0.2, thickness: 0.55 } },
     uiShadow: 'rgba(90, 60, 20, .35)', bg: [0xa9cdef, 0x15120d],
   },
   {
@@ -39,7 +41,9 @@ export const SCENES = [
       wires: { front: true },
       dog: { depth: -0.02, front: true },
     },
-    clock: { near: 0.3, tint: 0x8a8f99, glass: { transmission: 0.8, roughness: 0.22, thickness: 0.45 } },
+    // 一行細長字、大小一致，整塊稍微斜；電線桿跟電線從數字前面穿過（像華為的塔）
+    clock: { rect: [0.1, 0.14, 0.9, 0.46], rot: { x: -0.06, y: -0.2, z: 0.01 }, ramp: [1, 1], near: 0.3,
+      tint: 0x6c7584, glass: { transmission: 0.85, roughness: 0.2, thickness: 0.55 } },
     bg: [0x5d93d6, 0x0d1219],
   },
   {
@@ -49,13 +53,14 @@ export const SCENES = [
     layers: {
       sky: { depth: 1.6 },
       skyline: { depth: 0.9 },
-      bridge: { depth: 0.7 },
+      bridge: { depth: 0.6 },
       water: { ground: [1065, 0.85, 1840, 0.12], water: true },
       embank: { ground: [1296, 0.16, 1840, -0.04], front: true },
       people: { depth: 0.03, front: true },
       branch: { depth: -0.12, front: true, sway: { ax: 1024, ay: 0, r: 1100, amp: 7, f: 0.16, k: 0.006 } },
     },
-    clock: { rect: [0.125, 0.14, 0.873, 0.46], near: 0.15, tint: 0xffe6cc },
+    // 一行細長字；樹枝從右上垂下來蓋住「46」
+    clock: { rect: [0.1, 0.15, 0.9, 0.47], rot: { x: -0.06, y: -0.22, z: 0.01 }, ramp: [1, 1], near: 0.15, tint: 0xffe6cc },
     water: { caustic: 0, glint: [1.0, 0.78, 0.5], amp: 0.8 },
     uiShadow: 'rgba(70, 30, 10, .4)', bg: [0xd99a6c, 0x120c0a],
   },
@@ -69,7 +74,8 @@ export const SCENES = [
       sea: { ground: [775, 0.95, 1840, 0.12], water: true },
       shore: { ground: [1103, 0.3, 1840, -0.04], front: true },
     },
-    clock: { near: 0.25, tint: 0xffe2c8 },
+    // 兩行錯開、圓體；下面那行碰到海平線，像從海上浮起來
+    clock: { rect: [0.14, 0.16, 0.86, 0.5], rot: { x: -0.1, y: -0.14 }, near: 0.25, font: 'rounded', layout: { mode: 'stack', stagger: 0.5, gap: -0.04 }, tint: 0xffe2c8 },
     water: { caustic: 0, glint: [1.0, 0.84, 0.62], amp: 0.9 },
     uiShadow: 'rgba(80, 40, 30, .35)', bg: [0xe8b89a, 0x120d0c],
   },
@@ -83,7 +89,8 @@ export const SCENES = [
       floor: { ground: [1616, 0.1, 1840, -0.04] },
       vase: { depth: -0.03, front: true, sway: { ax: 790, ay: 1450, r: 600, amp: 3, f: 0.22, k: 0.01 } },
     },
-    clock: { rect: [0.125, 0.16, 0.873, 0.48], rot: { y: -0.15, z: 0.02 }, near: 0.0, tint: 0x8c7b68,
+    // 兩行錯開、圓體；乾燥花從右下蓋住「46」的下緣，數字的影子落在陽光照到的牆上
+    clock: { rect: [0.16, 0.19, 0.86, 0.6], rot: { x: -0.05, y: -0.1 }, near: 0.0, font: 'rounded', layout: { mode: 'stack', stagger: 0.5, gap: -0.04 }, tint: 0x8c7b68,
       glass: { transmission: 0.8, roughness: 0.22, thickness: 0.45 } },
     clockShadow: { mask: 'sunmask.webp', wall: 'wall', light: [0.7, -0.45, -0.55], opacity: 0.3, color: 0x6b5a48, order: 1.5 },
     ui: '#5a4a3b', uiShadow: 'rgba(255, 250, 240, .5)', bg: [0xe9e2d8, 0x141210],
@@ -199,7 +206,7 @@ function genericSetup(geo, cfg) {
       return out;
     },
     clock: { rect: [WIN.x + cr[0] * WIN.w, fr(cr[1]), WIN.x + cr[2] * WIN.w, fr(cr[3])],
-      rot: cfg.clock?.rot || { y: -0.5, z: 0.045 }, near: cfg.clock?.near ?? -0.08, tint: cfg.clock?.tint, ramp: cfg.clock?.ramp, glass: cfg.clock?.glass },
+      rot: cfg.clock?.rot || { y: -0.5, z: 0.045 }, near: cfg.clock?.near ?? -0.08, tint: cfg.clock?.tint, ramp: cfg.clock?.ramp, glass: cfg.clock?.glass, font: cfg.clock?.font, layout: cfg.clock?.layout },
     ui: { lock: fr(UI.lock), date: fr(UI.date), lunar: fr(UI.lunar) },
     uiShadow: cfg.uiShadow, uiColor: cfg.ui,
     water: geo.horizon != null ? { horizon: geo.horizon, vanish: vv, cx: WIN.cx, ...(cfg.water || {}) } : null,

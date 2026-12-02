@@ -1,31 +1,33 @@
 // 玻璃立體時鐘：字型輪廓 → ExtrudeGeometry（倒角）→ MeshPhysicalMaterial transmission（折射後面的圖層）。
 // 每個字一個 mesh，幾何快取起來，換分鐘時只重排。
+// 編排（參考華為 HarmonyOS「3D 空間壁紙」的數字分析，見 notes/README.md）：
+//   line  一行 HH:MM（可選左小右大的 ramp，小獵犬那張用）
+//   stack 兩行錯開：HH 在左上、MM 在右下（主體可以從兩行中間穿過，像飛機那張）
+// 字型：antonio（細長窄體，原本的）、rounded（Nunito 800，圓頭，像華為的圓體數字）
 import * as THREE from 'three';
 import { TTFLoader } from 'three/addons/loaders/TTFLoader.js';
 import { Font } from 'three/addons/loaders/FontLoader.js';
 
-// Antonio（OFL）— 細長的窄體數字，接近參考圖的鎖屏時鐘
-const FONT_URL = 'https://cdn.jsdelivr.net/npm/@fontsource/antonio/files/antonio-latin-700-normal.woff';
-
-export async function loadClockFont() {
-  return new Font(await new TTFLoader().loadAsync(FONT_URL));
+const FONTS = {   // 都是 OFL（@fontsource）
+  antonio: 'https://cdn.jsdelivr.net/npm/@fontsource/antonio/files/antonio-latin-700-normal.woff',
+  rounded: 'https://cdn.jsdelivr.net/npm/@fontsource/nunito/files/nunito-latin-800-normal.woff',
+};
+const fontCache = new Map();
+export async function loadClockFont(name = 'antonio') {
+  if (!fontCache.has(name)) fontCache.set(name, new TTFLoader().loadAsync(FONTS[name] || FONTS.antonio).then((d) => new Font(d)));
+  return fontCache.get(name);
 }
 
 export class GlassClock extends THREE.Group {
   constructor(font) {
     super();
-    this.font = font;
     this.cache = new Map();
     this.text = '';
     this.ramp = [0.8, 1.12];
+    this.layout = { mode: 'line' };
     this.inner = new THREE.Group();
     this.add(this.inner);
-    // 數字高度量成 1（em 單位換算）
-    const z = font.generateShapes('0', 1);
-    const g = new THREE.ShapeGeometry(z); g.computeBoundingBox();
-    this.digitH = g.boundingBox.max.y - g.boundingBox.min.y;
-    this.base = g.boundingBox.min.y;
-    g.dispose();
+    this.setFont(font, 'antonio');
     this.mat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       metalness: 0,
@@ -45,12 +47,30 @@ export class GlassClock extends THREE.Group {
     });
   }
 
+  setFont(font, name) {
+    if (this.fontName === name) return;
+    for (const { geo } of this.cache.values()) geo.dispose();
+    this.cache.clear();
+    this.font = font; this.fontName = name;
+    // 數字高度量成 1（em 單位換算）
+    const g = new THREE.ShapeGeometry(font.generateShapes('0', 1)); g.computeBoundingBox();
+    this.digitH = g.boundingBox.max.y - g.boundingBox.min.y;
+    this.base = g.boundingBox.min.y;
+    g.dispose();
+    this.text = '';
+  }
+
+  // { mode: 'line' | 'stack', stagger: 第二行往右挪（字寬的倍數）, gap: 行距（字高的倍數）, track: 字距 }
+  setLayout(layout) { this.layout = { mode: 'line', ...layout }; this.text = ''; }
+
   glyph(ch) {
     if (this.cache.has(ch)) return this.cache.get(ch);
     const s = 1 / this.digitH;
     const shapes = this.font.generateShapes(ch, s);
+    const round = this.fontName === 'rounded';
     const geo = new THREE.ExtrudeGeometry(shapes, {
-      depth: 0.018, bevelEnabled: true, bevelThickness: 0.016, bevelSize: 0.014, bevelSegments: 5, curveSegments: 14,
+      depth: round ? 0.03 : 0.018, bevelEnabled: true, bevelThickness: round ? 0.03 : 0.016, bevelSize: round ? 0.022 : 0.014,
+      bevelSegments: 6, curveSegments: 16,
     });
     geo.translate(0, -this.base * s, 0);
     geo.computeVertexNormals();
@@ -62,25 +82,44 @@ export class GlassClock extends THREE.Group {
     return item;
   }
 
+  // 一排字：回傳寬度；sc(i, n) = 第 i 個字的大小
+  row(chars, y, sc, track) {
+    let x = 0; const meshes = [];
+    chars.forEach((ch, i) => {
+      const { geo, adv } = this.glyph(ch);
+      const s = sc(i, chars.length);
+      const m = new THREE.Mesh(geo, this.mat);
+      m.scale.setScalar(s);
+      m.position.set(x, y - 0.5 * s, 0);
+      this.inner.add(m); meshes.push(m);
+      x += adv * s * (ch === ':' ? 0.9 : track);
+    });
+    return { w: x, meshes };
+  }
+
   setText(text) {
     if (text === this.text) return;
     this.text = text;
     this.inner.clear();
-    // 參考圖的鎖屏時鐘：字由左到右越來越大（風格化的透視），底線也跟著往右上
-    const chars = [...text], n = chars.length;
-    let x = 0;
-    chars.forEach((ch, i) => {
-      const { geo, adv } = this.glyph(ch);
-      const f = n > 1 ? i / (n - 1) : 0.5;
-      const sc = this.ramp[0] + (this.ramp[1] - this.ramp[0]) * f;
-      const m = new THREE.Mesh(geo, this.mat);
-      m.scale.setScalar(sc);
-      m.position.set(x, -0.5 * sc, 0);
-      this.inner.add(m);
-      x += adv * sc * (ch === ':' ? 0.9 : 0.96);
-    });
-    this.width = x;
+    const L = this.layout, track = L.track ?? (this.fontName === 'rounded' ? 0.92 : 0.96);
+    if (L.mode === 'stack') {
+      // 兩行錯開：HH 左上、MM 右下（華為飛機那張的編排）
+      const [hh, mm] = text.split(':');
+      const gap = L.gap ?? -0.06, st = L.stagger ?? 0.45;
+      const a = this.row([...hh], 0.5 + gap / 2, () => 1, track);
+      const b = this.row([...mm], -0.5 - gap / 2, () => 1, track);
+      const shift = a.w * st;
+      for (const m of b.meshes) m.position.x += shift;
+      const w = Math.max(a.w, b.w + shift);
+      this.width = w;
+      this.inner.position.set(-w / 2, 0, -0.025);
+      return;
+    }
+    // 一行：參考圖的鎖屏時鐘字由左到右越來越大（ramp），底線也跟著往右上
+    const r = this.ramp;
+    const { w } = this.row([...text], 0, (i, n) => r[0] + (r[1] - r[0]) * (n > 1 ? i / (n - 1) : 0.5), track);
+    this.width = w;
     // 置中：原點在整排字的中心（深度方向也置中）
-    this.inner.position.set(-x / 2, 0, -0.025);
+    this.inner.position.set(-w / 2, 0, -0.025);
   }
 }

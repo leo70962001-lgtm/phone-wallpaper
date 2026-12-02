@@ -89,7 +89,9 @@ dk = np.clip((skylum[None, :] - lb) / 30, 0, 1)
 band = (yy >= top[None, :] - 14) & (yy < top[None, :] + 30)
 sk_alpha = np.where(band, dk, ((yy >= top[None, :] + 30) & (yy < wl[None, :] + 10)).astype(np.float32))
 sk_alpha = cv2.GaussianBlur(sk_alpha.astype(np.float32), (0, 0), 0.7)
-L['skyline'] = save_layer(SID, 'skyline', NB, sk_alpha, OUT)
+PADX = 160
+padr = lambda im: cv2.copyMakeBorder(np.ascontiguousarray(im), 0, 0, PADX, PADX, cv2.BORDER_REFLECT)
+L['skyline'] = save_layer(SID, 'skyline', padr(NB), padr(sk_alpha.astype(np.float32)), OUT)
 
 # ---------------------------------------------------------------- bridge
 db = dist(P['nobranch'], P['nobridge'], 3)
@@ -100,7 +102,7 @@ L['bridge'] = save_layer(SID, 'bridge', SB, ba, OUT)
 
 # ---------------------------------------------------------------- water (noembank below the waterline)
 wa = feather(((yy >= wl[None, :] - 2)).astype(np.uint8) * 255, 1.0)
-L['water'] = save_layer(SID, 'water', f32(P['noembank']), wa, OUT)
+L['water'] = save_layer(SID, 'water', padr(f32(P['noembank'])), padr(wa.astype(np.float32)), OUT)
 
 # ---------------------------------------------------------------- embankment
 de = dist(P['nopeople'], P['noembank'], 7)
@@ -137,6 +139,8 @@ for n in order:
     im = L[n]
     if n == 'sky':
         im = cv2.resize(im, (cw, ch))[oy:oy + H, ox:ox + W]
+    if n in ('skyline', 'water'):
+        im = im[:, PADX:PADX + W]
     al = im[:, :, 3:4] / 255.0; c = c * (1 - al) + im[:, :, :3] * al
 cv2.imwrite(f'work/scenes/{SID}/_comp.jpg', cv2.resize(np.hstack([c, f32(P['nopeople'])]), None, fx=0.45, fy=0.45).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 85])
 sheet([L[n] for n in order], order, f'work/scenes/{SID}/_sheet.jpg')
@@ -146,9 +150,9 @@ geo = {
     'size': [W, H], 'window': win, 'horizon': WATER,
     'layers': [
         {'name': 'sky', 'ext': EXT},
-        {'name': 'skyline', 'edges': 'lr'},
+        {'name': 'skyline', 'ext': [-PADX, 0, W + PADX, H], 'edges': 'lr'},
         {'name': 'bridge', 'edges': 'r'},
-        {'name': 'water', 'edges': 'lrb'},
+        {'name': 'water', 'ext': [-PADX, 0, W + PADX, H], 'edges': 'lrb'},
         {'name': 'embank', 'edges': 'lrb'},
         {'name': 'people', 'edges': ''},
         {'name': 'branch', 'edges': 'tr'},
