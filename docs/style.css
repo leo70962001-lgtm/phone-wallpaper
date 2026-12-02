@@ -1,7 +1,7 @@
 html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; overscroll-behavior: none;
   -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 /* 手機：整個畫面就是桌布。橫向／桌機：中間放一支「手機大小」的直式畫面 */
-#phone { position: fixed; inset: 0; overflow: hidden; touch-action: none; }
+#phone { position: fixed; inset: 0; overflow: hidden; overflow: clip; touch-action: none; }   /* clip：按鈕取得焦點時也不會把整個畫面捲走 */
 #phone.framed { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 36px;
   box-shadow: 0 0 0 10px #15181d, 0 0 0 12px #2a2f36, 0 30px 80px rgba(0,0,0,.6); }
 #c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; --dx: 0%;
@@ -88,3 +88,11 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
   background: rgba(255, 255, 255, .3); color: #fff; font: 600 calc(var(--w) * .036) / 1 "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55); }
 #splitBtn.on { background: #fff; color: #1d6fd0; }
+
+/* 選單：上傳自己的照片、刪掉自己的照片 */
+.th { position: relative; }
+.th.add { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+.th.add .plus { display: grid; place-items: center; width: 100%; aspect-ratio: 9 / 16; border-radius: calc(var(--w) * .035);
+  border: 2px dashed rgba(255, 255, 255, .7); font-size: calc(var(--w) * .1); font-weight: 300; margin: 0; }
+.th .del { position: absolute; top: -6%; right: -8%; width: 1.6em; height: 1.6em; border-radius: 50%; background: rgba(0, 0, 0, .65);
+  color: #fff; font-style: normal; display: grid; place-items: center; font-size: 1.05em; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .7); }

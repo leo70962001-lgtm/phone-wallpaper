@@ -11,11 +11,12 @@ import { makeWater } from './water.js';
 import { makePetals } from './petals.js';
 import { makeClockShadow } from './clockshadow.js';
 import { SCENES, setupScene } from './scenes.js';
+import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js';
 
 const $ = (id) => document.getElementById(id);
 // 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
 const VER = new URL(import.meta.url).searchParams.get('v');
-const vurl = (u) => VER ? u + (u.includes('?') ? '&' : '?') + 'v=' + VER : u;
+const vurl = (u) => VER && !u.startsWith('blob:') ? u + (u.includes('?') ? '&' : '?') + 'v=' + VER : u;
 
 // 晃動幅度（2026-12-02 第二次，依使用者錄影＋網路參考；詳細見 notes/README.md）：
 //   參考：iOS 26 Spatial Scenes ≈ 3 %、Apple MotionEffects 範例背景 ±25 pt 橫／±32 pt 直、Fire Phone ≈ 15–25 %、
@@ -71,7 +72,7 @@ let S = null, LAYERS = [], water = null, petals = null, cshadow = null, envTex =
 
 async function buildScene(idx) {
   const cfg = SCENES[idx];
-  const geo = await (await fetch(vurl(cfg.geo))).json();
+  const geo = cfg.geoData || await (await fetch(vurl(cfg.geo))).json();
   const s = setupScene(cfg, geo);
   const texs = await Promise.all(s.layers.map((L) => tex(L.url)));
   // 舊的拿掉
@@ -378,9 +379,42 @@ function showName() {
   el.classList.add('show'); clearTimeout(nameTimer);
   nameTimer = setTimeout(() => el.classList.remove('show'), 1600);
 }
-strip.innerHTML = SCENES.map((c, i) => `<button class="th" data-i="${i}" aria-label="${c.title}"><img src="${c.thumb}" alt=""><span>${c.title}</span></button>`).join('');
-strip.addEventListener('click', (e) => { const b = e.target.closest('.th'); if (b) { const i = +b.dataset.i; switchScene(i, i > sceneIdx ? 1 : -1); } });
-function markPicker() { strip.querySelectorAll('.th').forEach((b, i) => b.classList.toggle('on', i === sceneIdx)); $('splitBtn').classList.toggle('on', split); }
+// 選單：第一格 ＋ 上傳自己的照片；自己的照片右上角有 × 可以刪
+function renderStrip() {
+  strip.innerHTML = `<button class="th add" data-add="1" aria-label="上傳自己的照片"><span class="plus">＋</span><span>自己的照片</span></button>` +
+    SCENES.map((c, i) => `<button class="th" data-i="${i}" aria-label="${c.title}"><img src="${c.thumb}" alt="">${c.user ? `<i class="del" data-del="${i}" aria-label="刪掉">×</i>` : ''}<span>${c.title}</span></button>`).join('');
+  markPicker();
+}
+const filePick = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+filePick.style.display = 'none'; document.body.appendChild(filePick);
+async function addPhoto(file) {
+  openPicker(false);
+  const rec = await editPhoto(file, $('phone'), SCENES.filter((c) => c.user).length);
+  $('phone').scrollTop = 0; $('phone').scrollLeft = 0;
+  if (!rec) return;
+  try { await saveUserScene(rec); } catch (e) { console.warn('IndexedDB', e); }
+  SCENES.push(sceneFromRecord(rec));
+  renderStrip();
+  switchScene(SCENES.length - 1, 1);
+}
+filePick.addEventListener('change', () => { const f = filePick.files && filePick.files[0]; filePick.value = ''; if (f) addPhoto(f); });
+strip.addEventListener('click', async (e) => {
+  const del = e.target.closest('.del');
+  if (del) {
+    e.stopPropagation();
+    const i = +del.dataset.del, c = SCENES[i];
+    if (!confirm(`刪掉「${c.title}」？（只存在這支手機，刪了就沒有了）`)) return;
+    try { await deleteUserScene(c.id); } catch (err) { /* ignore */ }
+    SCENES.splice(i, 1);
+    if (sceneIdx === i) { sceneIdx = -1; await buildScene(0); } else if (sceneIdx > i) sceneIdx--;
+    renderStrip();
+    return;
+  }
+  const b = e.target.closest('.th'); if (!b) return;
+  if (b.dataset.add) { filePick.click(); return; }
+  const i = +b.dataset.i; switchScene(i, i > sceneIdx ? 1 : -1);
+});
+function markPicker() { strip.querySelectorAll('.th[data-i]').forEach((b) => b.classList.toggle('on', +b.dataset.i === sceneIdx)); $('splitBtn').classList.toggle('on', split); }
 function openPicker(v) { picker.classList.toggle('open', v); markPicker(); }
 picker.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === picker) openPicker(false); });
 $('splitBtn').addEventListener('click', () => { setSplit(!split); markPicker(); });
@@ -557,6 +591,9 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
+// 自己上傳的照片（IndexedDB）接在內建的後面
+for (const rec of await loadUserScenes()) { try { SCENES.push(sceneFromRecord(rec)); } catch (e) { console.warn(e); } }
+renderStrip();
 // 一開始的桌布：網址 #id ／ ?s=id → 上次看的 → 第一張
 const want = (location.hash.slice(1) || new URLSearchParams(location.search).get('s') || (() => { try { return localStorage.getItem('wall.scene'); } catch (e) { return null; } })() || '').trim();
 await buildScene(Math.max(0, SCENES.findIndex((c) => c.id === want)));
@@ -581,7 +618,7 @@ window.__wall = {
   view, eye, clock, camera, tracker, eyeBounds, refit: () => fitClock(),
   get S() { return S; }, get LAYERS() { return LAYERS; }, get water() { return water; }, get petals() { return petals; },
   DEPTH: S.DEPTH, MOTION, relayout: () => { placeLayers(); fitClock(); },
-  scenes: SCENES.map((c) => c.id), scene: (id) => { const i = SCENES.findIndex((c) => c.id === id); return i < 0 ? null : (switching = false, buildScene(i).then(markPicker)); },
+  get scenes() { return SCENES.map((c) => c.id); }, addPhoto, scene: (id) => { const i = SCENES.findIndex((c) => c.id === id); return i < 0 ? null : (switching = false, buildScene(i).then(markPicker)); },
   state: () => ({ camState, mode, faceEye: tracker.eye, spread, scene: SCENES[sceneIdx].id }),
   advance: (sec) => { t += sec; animate(t); return t; },
   // 測試：眼睛直接跳過去（一樣套用不穿幫的範圍），回傳實際用的位置

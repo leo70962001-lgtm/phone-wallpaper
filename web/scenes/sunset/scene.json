@@ -21,6 +21,10 @@
    ]
   },
   {
+   "name": "clouds",
+   "edges": ""
+  },
+  {
    "name": "skyline",
    "ext": [
     -160,

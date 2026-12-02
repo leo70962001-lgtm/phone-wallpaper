@@ -26,8 +26,8 @@ export const SCENES = [
       curtain: { depth: -0.1, front: true, sway: { ax: 100, ay: 0, r: 1500, amp: 5, f: 0.11, k: 0.004, byY: true } },
     },
     // 兩行錯開（13 左上、46 右下），貓頭從「4」的下緣探進來；圓體
-    clock: { rect: [0.2, 0.17, 0.86, 0.6], rot: { x: -0.1, y: -0.16 }, near: 0.12, font: 'rounded', layout: { mode: 'stack', stagger: 0.45, gap: -0.04 },
-      tint: 0x7a6650, glass: { transmission: 0.85, roughness: 0.2, thickness: 0.55 } },
+    clock: { rect: [0.2, 0.17, 0.86, 0.6], rot: { x: -0.1, y: -0.16 }, near: 0.12, font: 'thin', layout: { mode: 'stack', stagger: 0.45, gap: -0.04 },
+      tint: 0x7a6650, glass: { transmission: 0.88, roughness: 0.16, thickness: 1.0 } },
     uiShadow: 'rgba(90, 60, 20, .35)', bg: [0xa9cdef, 0x15120d],
   },
   {
@@ -42,8 +42,8 @@ export const SCENES = [
       dog: { depth: -0.02, front: true },
     },
     // 一行細長字、大小一致，整塊稍微斜；電線桿跟電線從數字前面穿過（像華為的塔）
-    clock: { rect: [0.1, 0.14, 0.9, 0.46], rot: { x: -0.06, y: -0.2, z: 0.01 }, ramp: [1, 1], near: 0.3,
-      tint: 0x6c7584, glass: { transmission: 0.85, roughness: 0.2, thickness: 0.55 } },
+    clock: { rect: [0.1, 0.14, 0.9, 0.46], rot: { x: -0.06, y: -0.2, z: 0.01 }, ramp: [1, 1], near: 0.3, font: 'thin',
+      tint: 0x6c7584, glass: { transmission: 0.88, roughness: 0.16, thickness: 1.0 } },
     bg: [0x5d93d6, 0x0d1219],
   },
   {
@@ -52,6 +52,7 @@ export const SCENES = [
     geo: 'scenes/sunset/scene.json', dir: 'scenes/sunset', thumb: 'scenes/sunset/thumb.webp',
     layers: {
       sky: { depth: 1.6 },
+      clouds: { depth: 1.15 },            // 卷雲自己一層：頭一動，雲跟太陽錯開
       skyline: { depth: 0.9 },
       bridge: { depth: 0.6 },
       water: { ground: [1065, 0.85, 1840, 0.12], water: true },
@@ -60,7 +61,8 @@ export const SCENES = [
       branch: { depth: -0.12, front: true, sway: { ax: 1024, ay: 0, r: 1100, amp: 7, f: 0.16, k: 0.006 } },
     },
     // 一行細長字；樹枝從右上垂下來蓋住「46」
-    clock: { rect: [0.1, 0.15, 0.9, 0.47], rot: { x: -0.06, y: -0.22, z: 0.01 }, ramp: [1, 1], near: 0.15, tint: 0xffe6cc },
+    // 玻璃薄一點：厚玻璃會把後面的斜張橋折射成第二座塔（使用者圈出來的「重影」）
+    clock: { rect: [0.1, 0.15, 0.9, 0.47], rot: { x: -0.06, y: -0.22, z: 0.01 }, ramp: [1, 1], near: 0.15, font: 'thin', tint: 0xffe6cc, glass: { thickness: 0.08 } },
     water: { caustic: 0, glint: [1.0, 0.78, 0.5], amp: 0.8 },
     uiShadow: 'rgba(70, 30, 10, .4)', bg: [0xd99a6c, 0x120c0a],
   },
@@ -76,7 +78,7 @@ export const SCENES = [
     },
     // 數字站在浪花前緣上（使用者畫的線）：一行高窄字，底線沿著浪花前緣（右邊高 ≈ 9°），左邊近一點、大一點；
     // 濕沙灘在前面蓋住數字的腳；時鐘的深度 = 浪花前緣那排的深度
-    clock: { rect: [0.07, 0.24, 0.93, 0.68], rot: { x: 0, y: -0.08, z: 0 }, ramp: [1.08, 0.92], layout: { baseSlope: 0.07 }, near: 0.15, tint: 0xffe2c8 },
+    clock: { rect: [0.07, 0.24, 0.93, 0.68], rot: { x: 0, y: -0.08, z: 0 }, ramp: [1.08, 0.92], layout: { baseSlope: 0.07 }, near: 0.15, font: 'thin', tint: 0xffe2c8 },
     water: { caustic: 0, glint: [1.0, 0.84, 0.62], amp: 0.9 },
     uiShadow: 'rgba(80, 40, 30, .35)', bg: [0xe8b89a, 0x120d0c],
   },
@@ -92,7 +94,7 @@ export const SCENES = [
     },
     // 使用者畫的：兩行大字像房間裡的物件，下面那行站在地板上（牆前 0.07 → 地板那排在螢幕 0.917），乾燥花蓋住右下；
     // 琥珀色煙燻玻璃（淺色牆上白玻璃看不清：「數字明顯些」），影子落在陽光照到的牆上
-    clock: { rect: [0.24, 0.25, 0.76, 0.917], rot: { x: -0.03, y: -0.08 }, near: 0.0, font: 'rounded', layout: { mode: 'stack', stagger: 0.12, gap: -0.02 }, tint: 0x857058,
+    clock: { rect: [0.24, 0.25, 0.76, 0.917], rot: { x: -0.03, y: -0.08 }, near: 0.0, font: 'thin', layout: { mode: 'stack', stagger: 0.12, gap: -0.02 }, tint: 0x857058,
       glass: { transmission: 0.88, roughness: 0.16, thickness: 0.7 } },
     clockShadow: { mask: 'sunmask.webp', wall: 'wall', light: [0.7, -0.45, -0.55], opacity: 0.26, color: 0x6b5a48, order: 1.5 },
     ui: '#5a4a3b', uiShadow: 'rgba(255, 250, 240, .5)', bg: [0xe9e2d8, 0x141210],
@@ -154,7 +156,7 @@ function genericSetup(geo, cfg) {
   const tz = (v) => 1 / Math.max(v - vv, 1);
   const layers = geo.layers.map((gl) => {
     const c = cfg.layers[gl.name] || {};
-    const L = { name: gl.name, url: `${cfg.dir}/${gl.name}.webp`, ext: gl.ext, edges: gl.edges || '', front: !!c.front,
+    const L = { name: gl.name, url: cfg.urls?.[gl.name] || `${cfg.dir}/${gl.name}.webp`, ext: gl.ext, edges: gl.edges || '', front: !!c.front,
       drift: c.drift, period: gl.period, bob: c.bob, water: !!c.water, sway: c.sway };
     if (gl.grid) {
       // 深度格子（build 腳本算好的，例如巷子的走廊透視）：雙線性內插 × scale
@@ -167,6 +169,12 @@ function genericSetup(geo, cfg) {
         return z * DEPTH[gl.name + 'Scale'];
       };
       L.seg = [nx * 2, ny * 2];
+    } else if (c.lin) {
+      // 直線漸層（上傳的照片：上遠下近）
+      const [v0, d0, v1, d1] = c.lin;
+      DEPTH[gl.name + '0'] = d0; DEPTH[gl.name + '1'] = d1;
+      L.depth = (u, v) => DEPTH[gl.name + '0'] + (DEPTH[gl.name + '1'] - DEPTH[gl.name + '0']) * Math.min(1, Math.max(0, (v - v0) / (v1 - v0)));
+      L.seg = [2, 60];
     } else if (c.ground) {
       const [v0, d0, v1, d1] = c.ground;
       DEPTH[gl.name + '0'] = d0; DEPTH[gl.name + '1'] = d1;

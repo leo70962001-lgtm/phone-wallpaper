@@ -60,7 +60,13 @@ _ok = (1 - np.clip(_br[..., 0] * 3, 0, 1)) * (yy < 940)
 _sel = (_ok > 0.99) & (yy < 800) & (xx > 380)
 _ratio = np.clip(NB[_sel].mean(0) / np.maximum(SB[_sel].mean(0), 1), 0.7, 1.4)
 print('nobranch -> nobridge tone', np.round(_ratio, 3))
-skyfill = NB * (1 - _br) + SB * _ratio * _br
+# 樹枝底下那塊用 nobranch 補，但 nobranch 有橋 → 橋（塔、鋼索）的像素先挖掉、用旁邊的天空補（不然天空那層會多一座淡淡的塔＝重影）
+_bm = (dist(P['nobranch'], P['nobridge'], 3) > 12) & (xx > 560) & (yy > 600)
+_bm = cv2.dilate(_bm.astype(np.uint8) * 255, np.ones((11, 11), np.uint8))
+_SB8 = np.clip(SB * _ratio, 0, 255).astype(np.uint8)
+_SB8 = cv2.inpaint(_SB8, _bm, 9, cv2.INPAINT_TELEA)
+_SBc = cv2.medianBlur(_SB8, 21).astype(np.float32)                   # 樹枝底下的天空本來就很平：中值濾波抹掉剩下的細線
+skyfill = NB * (1 - _br) + _SBc * _br
 last = np.clip(top.astype(int) - 16, 0, H - 1)
 for x in range(W):
     skyfill[last[x]:, x] = skyfill[last[x], x]
@@ -77,8 +83,19 @@ big = cv2.resize(big.astype(np.float32), (cw, ch), interpolation=cv2.INTER_LINEA
 ox, oy = -EXT[0], -EXT[1]
 wmask = np.zeros((ch, cw), np.float32); wmask[oy:oy + H, ox:ox + W] = 1
 wmask = cv2.GaussianBlur(cv2.erode(wmask, np.ones((61, 61), np.uint8)), (0, 0), 20)
-inner = big.copy(); inner[oy:oy + H, ox:ox + W] = skyfill
-big = inner * wmask[..., None] + big * (1 - wmask[..., None])
+inner = big.copy(); big0 = big.copy()
+# 卷雲：比大範圍模糊的天空亮（或暗）一點、細細長長的 → 自己一層（深度比天空近，頭一動雲跟太陽錯開）
+_sm = cv2.GaussianBlur(skyfill.astype(np.float32), (0, 0), 30)
+_dv = cv2.GaussianBlur(skyfill.astype(np.float32), (0, 0), 1.2).mean(2) - _sm.mean(2)
+_sun = np.sqrt((xx - 507.0) ** 2 + (yy - 916.0) ** 2)
+cla = np.clip((np.abs(_dv) - 4) / 22, 0, 1) * (yy < top[None, :] - 30) * np.clip((_sun - 110) / 60, 0, 1) * (1 - np.clip(_br[..., 0] * 2, 0, 1))
+cla = cv2.GaussianBlur(cla, (0, 0), 1.2); cla[cla < 0.06] = 0
+clc = unpremultiply(skyfill, _sm, np.maximum(cla, 0.2))
+L['clouds'] = save_layer(SID, 'clouds', clc, cla, OUT)
+# 天空那層把卷雲抹平（不然雲會出現兩次）
+skyfill = skyfill * (1 - cla[..., None]) + _sm * cla[..., None]
+inner[oy:oy + H, ox:ox + W] = skyfill
+big = inner * wmask[..., None] + big0 * (1 - wmask[..., None])
 big = cv2.resize(big, (int(cw * 0.75), int(ch * 0.75)), interpolation=cv2.INTER_AREA)
 L['sky'] = save_layer(SID, 'sky', big + np.random.default_rng(4).normal(0, 1.0, big.shape), None, OUT)
 
@@ -126,6 +143,10 @@ lo, lnb = lumof(P['nopeople']), lumof(P['nobranch'])
 leaf = 28.0
 a = np.clip((lnb - lo) / np.maximum(lnb - leaf, 20), 0, 1)
 a *= ((xx > 380) & (yy < 900))
+# Klein 在 nopeople／nobranch 畫的橋塔差了幾 px → 相減會在樹枝層留下一座淡淡的塔（使用者圈的重影）→ 橋的範圍不算樹枝
+_brg = (dist(P['nobranch'], P['nobridge'], 3) > 12) & (xx > 560) & (yy > 600)
+_brg = cv2.dilate(_brg.astype(np.uint8), np.ones((13, 13), np.uint8)) > 0
+a[_brg & (lumof(P['nobridge']) > 90)] = 0                          # nobridge 那裡是天空（沒有葉子）→ 是塔／鋼索的差異，去掉；葉子在 nobridge 也是暗的 → 留下
 a[a < 0.08] = 0
 a = cv2.GaussianBlur(a, (0, 0), 0.6)
 bcol = unpremultiply(P['nopeople'], P['nobranch'], np.maximum(a, 0.25))
@@ -133,7 +154,7 @@ L['branch'] = save_layer(SID, 'branch', bcol, a, OUT)
 ys_b, xs_b = np.nonzero(a > 0.5)
 print('branch bbox', xs_b.min(), ys_b.min(), xs_b.max(), ys_b.max())
 
-order = ['sky', 'skyline', 'bridge', 'water', 'embank', 'people', 'branch']
+order = ['sky', 'clouds', 'skyline', 'bridge', 'water', 'embank', 'people', 'branch']
 c = np.zeros((H, W, 3), np.float32)
 for n in order:
     im = L[n]
@@ -150,6 +171,7 @@ geo = {
     'size': [W, H], 'window': win, 'horizon': WATER,
     'layers': [
         {'name': 'sky', 'ext': EXT},
+        {'name': 'clouds', 'edges': ''},
         {'name': 'skyline', 'ext': [-PADX, 0, W + PADX, H], 'edges': 'lr'},
         {'name': 'bridge', 'edges': 'r'},
         {'name': 'water', 'ext': [-PADX, 0, W + PADX, H], 'edges': 'lrb'},

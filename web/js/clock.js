@@ -3,13 +3,14 @@
 // 編排（參考華為 HarmonyOS「3D 空間壁紙」的數字分析，見 notes/README.md）：
 //   line  一行 HH:MM（可選左小右大的 ramp，小獵犬那張用）
 //   stack 兩行錯開：HH 在左上、MM 在右下（主體可以從兩行中間穿過，像飛機那張）
-// 字型：antonio（細長窄體，原本的）、rounded（Nunito 800，圓頭，像華為的圓體數字）
+// 字型：antonio（細長窄體粗字，小獵犬那張）、thin（Antonio 300，華為鎖屏那種細長高字）、rounded（Nunito 800，圓頭）
 import * as THREE from 'three';
 import { TTFLoader } from 'three/addons/loaders/TTFLoader.js';
 import { Font } from 'three/addons/loaders/FontLoader.js';
 
 const FONTS = {   // 都是 OFL（@fontsource）
   antonio: 'https://cdn.jsdelivr.net/npm/@fontsource/antonio/files/antonio-latin-700-normal.woff',
+  thin: 'https://cdn.jsdelivr.net/npm/@fontsource/antonio/files/antonio-latin-300-normal.woff',   // 華為那種細長的高字
   rounded: 'https://cdn.jsdelivr.net/npm/@fontsource/nunito/files/nunito-latin-800-normal.woff',
 };
 const fontCache = new Map();
@@ -67,9 +68,9 @@ export class GlassClock extends THREE.Group {
     if (this.cache.has(ch)) return this.cache.get(ch);
     const s = 1 / this.digitH;
     const shapes = this.font.generateShapes(ch, s);
-    const round = this.fontName === 'rounded';
+    const round = this.fontName === 'rounded', thin = this.fontName === 'thin';
     const geo = new THREE.ExtrudeGeometry(shapes, {
-      depth: round ? 0.03 : 0.018, bevelEnabled: true, bevelThickness: round ? 0.03 : 0.016, bevelSize: round ? 0.022 : 0.014,
+      depth: round ? 0.03 : thin ? 0.02 : 0.018, bevelEnabled: true, bevelThickness: round ? 0.03 : thin ? 0.012 : 0.016, bevelSize: round ? 0.022 : thin ? 0.008 : 0.014,
       bevelSegments: 6, curveSegments: 16,
     });
     geo.translate(0, -this.base * s, 0);
