@@ -5,13 +5,13 @@
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
 // 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
-import { FaceTracker } from './face.js?v=mx5umqao';
-import { GlassClock, loadClockFont } from './clock.js?v=mx5umqao';
-import { makeWater } from './water.js?v=mx5umqao';
-import { makePetals } from './petals.js?v=mx5umqao';
-import { makeClockShadow } from './clockshadow.js?v=mx5umqao';
-import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mx5umqao';
-import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mx5umqao';
+import { FaceTracker } from './face.js?v=mx5uu4mh';
+import { GlassClock, loadClockFont } from './clock.js?v=mx5uu4mh';
+import { makeWater } from './water.js?v=mx5uu4mh';
+import { makePetals } from './petals.js?v=mx5uu4mh';
+import { makeClockShadow } from './clockshadow.js?v=mx5uu4mh';
+import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mx5uu4mh';
+import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mx5uu4mh';
 
 const $ = (id) => document.getElementById(id);
 // 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
@@ -308,8 +308,11 @@ const deadZone = (x) => x * x * x / (x * x + MOTION.dead * MOTION.dead);
 
 // ---------------------------------------------------------------- clock fit (neutral eye)
 let clockFit = null;
+// 時鐘的大小／位置一律用「13:46」擬合（所有參考圖都是 13:46），再換成現在的時間、不再拉伸：
+// 之前用當下的時間擬合 → 「17:16」比較窄就被橫向拉寬、字變胖，上下緣也跑出使用者畫的線
+const FIT_TEXT = '13:46';
 function fitClock() {
-  clock.setText(frozenTime || timeText());
+  clock.setText(FIT_TEXT);
   clock.rotation.set(S.clock.rot.x || 0, S.clock.rot.y, S.clock.rot.z || 0);
   let [x0, y0, x1, y1] = S.clock.rect; const WIN = S.WIN;
   // 畫面比桌布窄（左右被裁掉）：時鐘整個等比縮小、上緣不動，數字才不會被切掉（使用者截圖裡「6」被切）
@@ -348,6 +351,7 @@ function fitClock() {
     clock.scale.multiplyScalar(r);
   }
   clockFit = { pos: clock.position.clone(), scale: clock.scale.clone(), d: -clock.position.z };
+  clock.setText(frozenTime || timeText());
 }
 function placeClockDepth() {
   if (!clockFit) return;

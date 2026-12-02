@@ -308,8 +308,11 @@ const deadZone = (x) => x * x * x / (x * x + MOTION.dead * MOTION.dead);
 
 // ---------------------------------------------------------------- clock fit (neutral eye)
 let clockFit = null;
+// 時鐘的大小／位置一律用「13:46」擬合（所有參考圖都是 13:46），再換成現在的時間、不再拉伸：
+// 之前用當下的時間擬合 → 「17:16」比較窄就被橫向拉寬、字變胖，上下緣也跑出使用者畫的線
+const FIT_TEXT = '13:46';
 function fitClock() {
-  clock.setText(frozenTime || timeText());
+  clock.setText(FIT_TEXT);
   clock.rotation.set(S.clock.rot.x || 0, S.clock.rot.y, S.clock.rot.z || 0);
   let [x0, y0, x1, y1] = S.clock.rect; const WIN = S.WIN;
   // 畫面比桌布窄（左右被裁掉）：時鐘整個等比縮小、上緣不動，數字才不會被切掉（使用者截圖裡「6」被切）
@@ -348,6 +351,7 @@ function fitClock() {
     clock.scale.multiplyScalar(r);
   }
   clockFit = { pos: clock.position.clone(), scale: clock.scale.clone(), d: -clock.position.z };
+  clock.setText(frozenTime || timeText());
 }
 function placeClockDepth() {
   if (!clockFit) return;
