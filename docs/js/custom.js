@@ -105,11 +105,19 @@ function traceThin(D, W, H, p) {
 // 不用「把深度切成幾片」（k-means）：連續的地面、牆會被切成一條一條。
 // D0：{w, h, a}（Depth Anything V2，0 遠 … 1 近）；subj：Uint8（同解析度，主體 = 1）
 // 回傳 { lab: Uint8（0 遠、1 中、2 近、3 主體）, D: 修正後的 0..1 深度（天空 0、地面＝平面）, tF, tN, info }
-function autoLayers(D0, subj) {
+// 照片縮到深度圖大小的 RGBA（電線桿用顏色找、往下追）
+const rgbCache = new WeakMap();
+function rgbFor(img, D) {
+  const key = D.w + 'x' + D.h, c0 = rgbCache.get(img); if (c0 && c0.key === key) return c0.data;
+  const c = document.createElement('canvas'); c.width = D.w; c.height = D.h; const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, D.w, D.h); const data = g.getImageData(0, 0, D.w, D.h).data;
+  rgbCache.set(img, { key, data }); return data;
+}
+function autoLayers(D0, subj, rgb) {
   const w = D0.w, h = D0.h, N = w * h;
   // 1. 正規化（2–98 %）
   const s = Float32Array.from(D0.a).sort(), lo = s[Math.floor(N * 0.02)], hi = s[Math.floor(N * 0.98)];
-  const D = Float32Array.from(D0.a, (v) => Math.min(1, Math.max(0, (v - lo) / Math.max(hi - lo, 1e-3))));
+  const D = Float32Array.from(D0.a, (v) => Math.min(1, Math.max(0, (v - lo) / Math.max(hi - lo, 1e-3)))), D0n = D.slice();
   // 2. 深度跳躍：門檻跟我們的晃動量綁在一起（最遠跟最近之間 ≈ 16 % 畫面寬的視差 → 跳 2 px 以上才算）
   const A = 0.16 * w, tau = Math.max(0.03, 2 / A);
   const at = (x, y) => D[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
@@ -122,11 +130,21 @@ function autoLayers(D0, subj) {
   // 3. 天空：從上緣開始、很遠（< 0.1）而且平順的地方
   const sky = new Uint8Array(N), st = [];
   for (let x = 0; x < w; x++) if (D[x] < 0.12 && !subj[x]) { sky[x] = 1; st.push(x); }
+  const cdx = (p, q) => Math.abs(rgb[p * 4] - rgb[q * 4]) + Math.abs(rgb[p * 4 + 1] - rgb[q * 4 + 1]) + Math.abs(rgb[p * 4 + 2] - rgb[q * 4 + 2]);
   while (st.length) {
     const i = st.pop(), x = i % w, y = (i - x) / w;
-    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
-      if (j < 0 || sky[j] || subj[j] || D[j] >= 0.12 || Math.abs(D[j] - D[i]) > 0.02) continue;
-      sky[j] = 1; st.push(j);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      const j = yy * w + xx;
+      if (sky[j] || subj[j] || D[j] >= 0.12 || Math.abs(D[j] - D[i]) > 0.02) continue;
+      // 照片上有明顯的邊（屋頂的輪廓）就不要淹過去：深度圖常把巷底遠處的房子也估成跟天空一樣遠
+      if (!rgb || cdx(i, j) <= 30) { sky[j] = 1; st.push(j); continue; }
+      // 細線（電線、細的桿子）：2–4 px 外又是同樣的天空 → 跳過去（線本身不算天空）
+      for (let k2 = 2; k2 <= 4; k2++) {
+        const x2 = x + dx * k2, y2 = y + dy * k2; if (x2 < 0 || y2 < 0 || x2 >= w || y2 >= h) break;
+        const j2 = y2 * w + x2;
+        if (!sky[j2] && !subj[j2] && D[j2] < 0.12 && cdx(i, j2) <= 30) { sky[j2] = 1; st.push(j2); break; }
+      }
     }
   }
   // 4. 連通區塊（跳躍的地方切開；天空、主體不算）
@@ -236,17 +254,46 @@ function autoLayers(D0, subj) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 1; for (let d = -r; d <= r; d++) m = Math.min(m, at(x + d, y)); ero[y * w + x] = m; }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 0; for (let d = -r; d <= r; d++) { const xx = Math.min(w - 1, Math.max(0, x + d)); m = Math.max(m, ero[y * w + xx]); } opn[y * w + x] = m; }
   const thin = new Uint8Array(N); for (let i = 0; i < N; i++) if (!sky[i] && !subj[i] && D[i] - opn[i] > tau) thin[i] = 1;
+  // 「像天空」：天空，或很遠（< 0.12）又不是連續面的一部分（雲的邊比較硬，天空擴散不一定進得去）
+  const skyish = new Uint8Array(N); for (let i = 0; i < N; i++) skyish[i] = sky[i] || (D0n[i] < 0.12 && !cont[i] && !subj[i]) ? 1 : 0;
+  // 8b. 天空裡的細桿子：深度圖常把遠一點的電線桿抹進天空（深度跟天空一樣）→ 用顏色找：跟左右兩邊（2–4 px 外）都不一樣、左右兩邊彼此很像。
+  //     電線也會被找到 → 只留「上下連成直直一串」的（斜的電線一排一排錯開，連不起來）
+  const cdif = (p, q) => Math.abs(rgb[p] - rgb[q]) + Math.abs(rgb[p + 1] - rgb[q + 1]) + Math.abs(rgb[p + 2] - rgb[q + 2]);
+  if (rgb) {
+    const ct = new Uint8Array(N);
+    for (let y = 0; y < h; y++) for (let x = 4; x < w - 4; x++) {
+      const i = y * w + x; if (subj[i]) continue;
+      for (const kk of [2, 3, 4]) { if (!skyish[i - kk] || !skyish[i + kk]) continue; const c = i * 4, l = (i - kk) * 4, rr = (i + kk) * 4; if (cdif(c, l) > 60 && cdif(c, rr) > 60 && cdif(l, rr) < 40) { ct[i] = 1; break; } }
+    }
+    const up = new Uint16Array(N), dn = new Uint16Array(N);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!ct[i]) continue; let m = 0; if (y > 0) for (let d = -1; d <= 1; d++) if (x + d >= 0 && x + d < w) m = Math.max(m, up[i - w + d]); up[i] = m + 1; }
+    for (let y = h - 1; y >= 0; y--) for (let x = 0; x < w; x++) { const i = y * w + x; if (!ct[i]) continue; let m = 0; if (y < h - 1) for (let d = -1; d <= 1; d++) if (x + d >= 0 && x + d < w) m = Math.max(m, dn[i + w + d]); dn[i] = m + 1; }
+    const minRun = Math.max(6, Math.round(h * 0.012));
+    for (let i = 0; i < N; i++) if (ct[i] && up[i] + dn[i] - 1 >= minRun) thin[i] = 1;
+  }
+  // 只留直立的部分：左右放寬 1 px 後，同一欄連續 ≥ 2 % 高才算（斜的電線一欄只有兩三格）→ 接在桿子上的電線不會把整塊帶歪
+  const vthin = new Uint8Array(N);
+  {
+    const hd = new Uint8Array(N); for (let i = 0; i < N; i++) if (thin[i]) { hd[i] = 1; const x = i % w; if (x > 0) hd[i - 1] = 1; if (x < w - 1) hd[i + 1] = 1; }
+    const L = Math.max(10, Math.round(h * 0.02));
+    for (let x = 0; x < w; x++) for (let y = 0; y < h;) {
+      if (!hd[y * w + x]) { y++; continue; }
+      let e = y; while (e < h && hd[e * w + x]) e++;
+      if (e - y >= L) for (let yy = y; yy < e; yy++) if (thin[yy * w + x]) vthin[yy * w + x] = 1;
+      y = e;
+    }
+  }
   const seen = new Uint8Array(N); let poles = 0; const dbg = [], pieces = [];
   for (let i0 = 0; i0 < N; i0++) {
-    if (!thin[i0] || seen[i0]) continue;
+    if (!vthin[i0] || seen[i0]) continue;
     const q = [i0], pix = []; seen[i0] = 1; let x0 = w, x1 = 0, y0 = h, y1 = 0;
     while (q.length) {
       const i = q.pop(), x = i % w, y = (i - x) / w; pix.push(i); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = yy * w + xx; if (thin[j] && !seen[j]) { seen[j] = 1; q.push(j); } }
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = yy * w + xx; if (vthin[j] && !seen[j]) { seen[j] = 1; q.push(j); } }
     }
     const hh = y1 - y0 + 1, ww = pix.length / hh;                     // 平均寬度
     if (pix.length > 40) dbg.push([hh, +ww.toFixed(1), x1 - x0 + 1]);
-    if (ww <= w * 0.045 && hh >= 4) pieces.push({ x0, x1, y0, y1, pix, ww });
+    if (ww <= w * 0.045 && hh >= 4 && x1 - x0 + 1 <= 3 * ww + 0.15 * hh + 2) pieces.push({ x0, x1, y0, y1, pix, ww });
   }
   const pole = new Uint8Array(N);
   // 橫擔、變壓器會把電線桿切成好幾段 → 上下對齊（x 重疊）、間隔 < 6 % 高的段接成一條，整條夠高又夠細才算
@@ -258,10 +305,130 @@ function autoLayers(D0, subj) {
     if (Math.min(A.x1, B.x1) + 2 >= Math.max(A.x0, B.x0)) pp[pf(j)] = pf(i);
   }
   const chains = new Map(); pieces.forEach((P, i) => { const r0 = pf(i); (chains.get(r0) || chains.set(r0, []).get(r0)).push(P); });
+  // 8c. 沿著桿子從頂端一路走到地面：中心沿著擬合的直線（去掉橫擔那幾排再擬合一次），每一排只要有一種證據就算桿子：
+  //     A 這排有深度／顏色找到的碎段；B 顏色跟上面接得上、至少一邊有對比；C 跟左右兩邊都不一樣、自己是均勻的一條（桿子底下漆白的那段、前面有屋簷）。
+  //     下半截背後是房子、樹（深度差不多 → 深度上看不出來）所以要靠照片；連續斷掉超過 3 % 高就停（走到馬路上）
+  const walkPole = (pix) => {
+    const rows = new Map();
+    for (const i of pix) { const x = i % w, y = (i - x) / w, rr = rows.get(y); if (!rr) rows.set(y, [x, x]); else { rr[0] = Math.min(rr[0], x); rr[1] = Math.max(rr[1], x); } }
+    const ys = [...rows.keys()].sort((p2, q2) => p2 - q2), wid = ys.map((y) => rows.get(y)[1] - rows.get(y)[0]).sort((p2, q2) => p2 - q2), mw = wid[wid.length >> 1];
+    let keep = ys.filter((y) => rows.get(y)[1] - rows.get(y)[0] <= mw * 2.5 + 1), a = 0, b = 0;
+    const fit = () => {
+      let sy = 0, sx = 0, syy = 0, sxy = 0; for (const y of keep) { const [l, rr] = rows.get(y), c = (l + rr) / 2; sy += y; sx += c; syy += y * y; sxy += y * c; }
+      const n = keep.length; b = n > 2 ? (n * sxy - sy * sx) / Math.max(1e-6, n * syy - sy * sy) : 0; a = (sx - b * sy) / Math.max(1, n);
+    };
+    fit();
+    let hw = Math.max(1, Math.round(mw / 2));
+    keep = keep.filter((y) => Math.abs((rows.get(y)[0] + rows.get(y)[1]) / 2 - (a + b * y)) <= hw + 2); if (keep.length > 3) fit();
+    if (!rgb || Math.abs(b) > 0.25 || !keep.length) return null;
+    // 桿子真正的寬度：在天空那段量「跟兩邊天空顏色不一樣」的那一截（深度的邊是糊的，量出來會寬一倍）
+    {
+      const px3 = (x, y) => { const q = (y * w + Math.min(w - 1, Math.max(0, x))) * 4; return [rgb[q], rgb[q + 1], rgb[q + 2]]; };
+      const d3 = (P, Q) => Math.abs(P[0] - Q[0]) + Math.abs(P[1] - Q[1]) + Math.abs(P[2] - Q[2]);
+      // 每一排找左右兩個最強的顏色邊（桿子的兩邊），兩個邊的距離＝寬度；取中位數
+      const ws = [];
+      for (const y of keep) {
+        const xc = Math.round(a + b * y); let le = -1, lv = 0, re = -1, rv = 0;
+        for (let x = xc - hw - 2; x < xc; x++) { const v = d3(px3(x, y), px3(x + 1, y)); if (v > lv) { lv = v; le = x + 1; } }
+        for (let x = xc; x <= xc + hw + 1; x++) { const v = d3(px3(x, y), px3(x + 1, y)); if (v > rv) { rv = v; re = x; } }
+        if (lv > 40 && rv > 40 && re >= le) ws.push(re - le + 1);
+      }
+      if (ws.length >= 5) { ws.sort((p2, q2) => p2 - q2); hw = Math.max(1, Math.round((ws[ws.length >> 1] - 1) / 2 + 0.5)); }
+    }
+    const inner = Math.max(0, hw - 1);
+    const band = (xc, y, rad) => { let R = 0, G = 0, B = 0, k2 = 0; for (let x = xc - rad; x <= xc + rad; x++) { const q = (y * w + Math.min(w - 1, Math.max(0, x))) * 4; R += rgb[q]; G += rgb[q + 1]; B += rgb[q + 2]; k2++; } return [R / k2, G / k2, B / k2]; };
+    const lumRange = (xc, y, rad) => { let mn = 1e9, mx = -1e9; for (let x = xc - rad; x <= xc + rad; x++) { const q = (y * w + Math.min(w - 1, Math.max(0, x))) * 4, v = rgb[q] * 0.3 + rgb[q + 1] * 0.59 + rgb[q + 2] * 0.11; mn = Math.min(mn, v); mx = Math.max(mx, v); } return mx - mn; };
+    const cd = (P, Q) => Math.abs(P[0] - Q[0]) + Math.abs(P[1] - Q[1]) + Math.abs(P[2] - Q[2]);
+    const onLine = new Set(keep);
+    let ref = [0, 0, 0], nr = 0;
+    for (const y of keep.slice(0, 8)) { const C = band(Math.round(a + b * y), y, inner); ref = ref.map((v, c) => v + C[c]); nr++; }
+    ref = ref.map((v) => v / nr);
+    const out = []; let off = 0, miss = 0, gap = [], strongLast = -1;
+    const yTop = keep[0], yChain = ys[ys.length - 1], tol = Math.max(4, Math.round(h * 0.03));
+    for (let y = yTop; y < h; y++) {
+      // 左右各試 1 px：有證據的裡面挑顏色最接近的
+      const xp = Math.round(a + b * y) + off; let bx = xp, bd = 1e9, bC = null, ev = false, sL = 0, sR = 0, lr = 0, green = false;
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = xp + dx, C0 = band(x, y, inner), d = cd(C0, ref), l0 = cd(C0, band(x - hw - 3, y, 1)), r0 = cd(C0, band(x + hw + 3, y, 1)), u = lumRange(x, y, Math.max(0, hw - 2));
+        const g0 = C0[1] > C0[0] + 12 && C0[1] > C0[2] + 8;                                   // 電線桿不會是綠的（往下追進樹叢就停）
+        const e = !g0 && ((onLine.has(y) && d < 120) || (d < 60 && Math.max(l0, r0) > 30)         // A 有碎段／B 顏色接得上
+          || (Math.max(l0, r0) > 40 && Math.min(l0, r0) > 25 && u < 45) || (Math.min(l0, r0) > 60 && u < 60));   // C 跟兩邊都不一樣的一條（底下漆白、前面有屋簷）
+        if ((e && (!ev || d < bd)) || (!ev && !e && d < bd)) { ev = e; bd = d; bx = x; bC = C0; sL = l0; sR = r0; lr = u; green = g0; }
+      }
+      if (ev && (onLine.has(y) || Math.max(sL, sR) > 50 || (Math.min(sL, sR) > 25 && lr < 45))) strongLast = y;
+      if (ev && !subj[y * w + Math.min(w - 1, Math.max(0, bx))]) {
+        for (const gy of gap) out.push([gy, Math.round(a + b * gy) + off]); gap = [];
+        out.push([y, bx]); ref = ref.map((v, c) => v * 0.8 + bC[c] * 0.2); off = Math.max(-2, Math.min(2, bx - Math.round(a + b * y))); miss = 0;   // 桿子是直的：最多偏 2 px（不然會沿著旁邊房子的邊走掉）
+      } else { if (++miss > tol && y > yChain - tol) break; gap.push(y); }
+    }
+    // 最後只算到「證據夠強」的那一排（走到馬路上，路面被當成顏色接得上的會多走幾排）
+    while (out.length && out[out.length - 1][0] > strongLast + 2) out.pop();
+    return { out, hw, a, b };
+  };
+  const markPole = (i) => { lab[i] = 2; pole[i] = 1; cont[i] = 0; };
+  const structure = (x, y) => {                       // 跟 6 px 外的天空顏色差很多 → 是東西，不是天空
+    if (!rgb) return false;
+    // 跟「每一個」6 px 外的天空點都差很多才算（白雲旁邊是藍天 → 雲跟其中一個很像 → 不算）
+    const q = (y * w + x) * 4; let n0 = 0;
+    for (const [xx, yy] of [[x - 6, y], [x + 6, y], [x, y - 6], [x, y + 6]]) {
+      if (xx < 0 || yy < 0 || xx >= w || yy >= h || !skyish[yy * w + xx]) continue;
+      const o = (yy * w + xx) * 4; if (Math.abs(rgb[q] - rgb[o]) + Math.abs(rgb[q + 1] - rgb[o + 1]) + Math.abs(rgb[q + 2] - rgb[o + 2]) <= 25) return false; n0++;
+    }
+    return n0 > 0;
+  };
   for (const ch of chains.values()) {
     const y0 = Math.min(...ch.map((P) => P.y0)), y1 = Math.max(...ch.map((P) => P.y1)), hh = y1 - y0 + 1;
     const npx = ch.reduce((a, P) => a + P.pix.length, 0), cover = ch.reduce((a, P) => a + P.y1 - P.y0 + 1, 0), ww = npx / Math.max(cover, 1);
-    if (hh >= h * 0.15 && hh / Math.max(ww, 1) >= 8) { poles++; for (const P of ch) for (const i of P.pix) { lab[i] = 2; pole[i] = 1; cont[i] = 0; } }
+    if (hh < h * 0.08 || hh / Math.max(ww, 1) < 8) continue;
+    // 電線桿的上段是插在天空裡的：兩邊（桿子外 6–10 px）都像天空、平順又亮（不是遠方的街景、斑馬線、房子的邊），至少 15 % 的高度
+    if (rgb) {
+      const rows = new Map(); for (const P of ch) for (const i of P.pix) { const x = i % w, y = (i - x) / w, rr = rows.get(y); if (!rr) rows.set(y, [x, x]); else { rr[0] = Math.min(rr[0], x); rr[1] = Math.max(rr[1], x); } }
+      const lum = (x, y) => { const q = (y * w + x) * 4; return rgb[q] * 0.3 + rgb[q + 1] * 0.59 + rgb[q + 2] * 0.11; };
+      const smoothSky = (xa, xb, y) => {
+        if (xa < 0 || xb >= w) return false; let mn = 1e9, mx = -1e9;
+        for (let x = xa; x <= xb; x++) { if (!skyish[y * w + x]) return false; const v = lum(x, y); mn = Math.min(mn, v); mx = Math.max(mx, v); }
+        return mx - mn < 30 && (mn + mx) / 2 > 100;
+      };
+      let sA = 0; for (const [y, [l, rr]] of rows) if (smoothSky(l - 10, l - 6, y) && smoothSky(rr + 6, rr + 10, y)) sA++;
+      if (sA < Math.max(h * 0.03, hh * 0.15)) continue;
+    }
+    const pix = ch.flatMap((P) => P.pix), T = walkPole(pix);
+    if (!T || !T.out.length) continue;
+    const yEnd = T.out[T.out.length - 1][0];
+    if (yEnd - T.out[0][0] + 1 < h * 0.15) continue;
+    // 桿子會往下穿過天空、立在地上；橫擔下面吊著的電纜在半空中就結束（兩邊到最後都還是天空）→ 不算
+    let ySky = -1;
+    for (const [y, xc] of T.out) { const l = xc - T.hw - 8, r2 = xc + T.hw + 8; if (l >= 0 && r2 < w && skyish[y * w + l] && skyish[y * w + r2]) ySky = y; }
+    if (yEnd < ySky + h * 0.02) continue;
+    poles++;
+    for (const i of pix) { const x = i % w, y = (i - x) / w; if (y <= yEnd && Math.abs(x - (T.a + T.b * y)) <= T.hw + 1) markPole(i); }
+    for (const [y, xc] of T.out) for (let x = xc - T.hw; x <= xc + T.hw; x++) if (x >= 0 && x < w && !subj[y * w + x]) markPole(y * w + x);
+    // 8d. 橫擔、變壓器、路燈的臂：從桿子往旁邊長（顏色跟附近的天空不一樣、不是連續的面、離桿子 ≤ 6 % 寬）→ 跟桿子一起動，不會留在後面。
+    //     深度的糊邊（桿子旁邊一圈天空色）不算 → 桿子不會變胖
+    const R = Math.max(4, Math.round(w * 0.06)), st = [], lim = pix.length * 3; let grown = 0, gx0 = w, gx1 = 0, gy0 = h, gy1 = 0;
+    // 只在「桿子兩邊像天空」、而且真的看到桿子的那段高度往旁邊長（下面是房子、遠處的屋頂，會一路長進去）
+    const yG = Math.min(ySky, y1);
+    for (const [y, xc] of T.out) for (let x = xc - T.hw; x <= xc + T.hw; x++) if (x >= 0 && x < w && pole[y * w + x]) st.push(y * w + x);
+    while (st.length && grown < lim) {
+      const i = st.pop(), x = i % w, y = (i - x) / w;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const j = yy * w + xx; if (pole[j] || subj[j] || (cont[j] && D0n[j] >= 0.15) || Math.abs(xx - (T.a + T.b * yy)) > R || yy > yG || !structure(xx, yy)) continue;
+        markPole(j); st.push(j); grown++; gx0 = Math.min(gx0, xx); gx1 = Math.max(gx1, xx); gy0 = Math.min(gy0, yy); gy1 = Math.max(gy1, yy);
+      }
+    }
+    // 被框起來的洞（變壓器的身體跟白雲顏色很像，只長到外框）→ 填滿：從框的外緣淹進來淹不到的就是裡面
+    if (grown && gx1 > gx0 && gy1 > gy0) {
+      const bw = gx1 - gx0 + 3, bh = gy1 - gy0 + 3, out2 = new Uint8Array(bw * bh), q2 = [];
+      const P = (x, y) => { const X = x + gx0 - 1, Y = y + gy0 - 1; return X < 0 || Y < 0 || X >= w || Y >= h ? 0 : pole[Y * w + X]; };
+      for (let x = 0; x < bw; x++) for (const y of [0, bh - 1]) { out2[y * bw + x] = 1; q2.push(y * bw + x); }
+      for (let y = 0; y < bh; y++) for (const x of [0, bw - 1]) { out2[y * bw + x] = 1; q2.push(y * bw + x); }
+      while (q2.length) {
+        const k = q2.pop(), x = k % bw, y = (k - x) / bw;
+        for (const [xx, yy] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) if (xx >= 0 && yy >= 0 && xx < bw && yy < bh && !out2[yy * bw + xx] && !P(xx, yy)) { out2[yy * bw + xx] = 1; q2.push(yy * bw + xx); }
+      }
+      for (let y = 1; y < bh - 1; y++) for (let x = 1; x < bw - 1; x++) if (!out2[y * bw + x] && !P(x, y)) { const X = x + gx0 - 1, Y = y + gy0 - 1; if (!subj[Y * w + X]) markPole(Y * w + X); }
+    }
   }
   return { lab, cont, pole, D, tF, tN, info: { tau: +tau.toFixed(3), tF, tN, merged: merged / N, near: lab.reduce((a, v) => a + (v === 2), 0) / N, mid: lab.reduce((a, v) => a + (v === 1), 0) / N, sky: sky.reduce((a, b) => a + b, 0) / N, ground: plane ? ground.reduce((a, b) => a + b, 0) / N : 0, plane, comps: size.size, poles, thinPx: thin.reduce((a, b) => a + b, 0), thinComps: dbg.sort((a, b) => b[0] - a[0]).slice(0, 5), w, h } };
 }
@@ -636,7 +803,7 @@ export async function editPhoto(file, root, count) {
     ui.hint.textContent = '估計遠近中…（第一次要下載約 27 MB 的模型）';
     state.depthP = estimateDepth(img).then((D) => {
       state.D = D;
-      state.AL = autoLayers(D, subjAt(state.mask, W, H, D));
+      state.AL = autoLayers(D, subjAt(state.mask, W, H, D), rgbFor(img, D));
       ui.hint.textContent = '自動判定：藍＝主體、綠＝近（都在時間前面）、黃＝中、暗＝遠。點一下加入（例如電線桿），再點一次取消';
       if (ui.root.classList.contains('open')) drawPreview(state);
       return D;
@@ -650,14 +817,14 @@ export async function editPhoto(file, root, count) {
         const fx = (e.clientX - ox) / k, fy = (e.clientY - oy) / k;
         if (fx < 0 || fy < 0 || fx > ui.c.width || fy > ui.c.height) return;
         const p = { x: (state.win[0] + fx) / W, y: (state.win[1] + fy) / H };
-        toggle(p); if (state.D) state.AL = autoLayers(state.D, subjAt(state.mask, W, H, state.D)); drawPreview(state);
+        toggle(p); if (state.D) state.AL = autoLayers(state.D, subjAt(state.mask, W, H, state.D), rgbFor(img, state.D)); drawPreview(state);
       };
       ui.pos.value = 50; ui.pos.oninput = () => { state.pos = +ui.pos.value; drawPreview(state); };
       ui.root.onclick = async (e) => {
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.font) { state.font = b.dataset.font; drawPreview(state); }
         else if (b.dataset.mode) { state.mode = b.dataset.mode; drawPreview(state); }
-        else if (b.id === 'edReset') { state.mask = autoMask.slice(); if (state.D) state.AL = autoLayers(state.D, subjAt(state.mask, W, H, state.D)); drawPreview(state); }
+        else if (b.id === 'edReset') { state.mask = autoMask.slice(); if (state.D) state.AL = autoLayers(state.D, subjAt(state.mask, W, H, state.D), rgbFor(img, state.D)); drawPreview(state); }
         else if (b.id === 'edCancel') { ui.root.classList.remove('open'); done(null); }
         else if (b.id === 'edOk') {
           ui.busy.textContent = '估計遠近、拆圖層…'; ui.busy.classList.add('on');
@@ -807,7 +974,7 @@ async function buildLayered(state, count) {
   const { W, H, img, win, D: DD } = state;
   const w2 = Math.round(W * 0.5), h2 = Math.round(H * 0.5);
   // 自動判定（深度跳躍切區塊、天空、地面平面、電線桿）→ 標籤放大到半尺寸（雙線性 → 邊是柔的）
-  const sLow = subjAt(state.mask, W, H, DD), AL = autoLayers(DD, sLow), { tF, tN } = AL;
+  const sLow = subjAt(state.mask, W, H, DD), AL = autoLayers(DD, sLow, rgbFor(img, DD)), { tF, tN } = AL;
   if (window.__dbg) Object.assign(window.__dbg, { AL, DD });          // 測試用
   // 併進主體的碎塊 → 主體遮罩也加上（照片大小）
   const xs = resample({ w: DD.w, h: DD.h, a: Float32Array.from(AL.lab, (l, i) => (l === 3 && !sLow[i] ? 1 : 0)) }, W, H);
@@ -935,7 +1102,7 @@ export const _test = { pushPull, dilate, resample,
   // 遠近除錯：深度（灰）｜標籤（藍遠、綠中、橘近、白主體）
   async depthDebug(canvas, mask) {
     const D = await estimateDepth(canvas), W = canvas.width, H = canvas.height;
-    const AL = autoLayers(D, mask ? subjAt(mask, W, H, D) : new Uint8Array(D.w * D.h));
+    const AL = autoLayers(D, mask ? subjAt(mask, W, H, D) : new Uint8Array(D.w * D.h), rgbFor(canvas, D));
     const o = document.createElement('canvas'); o.width = D.w * 2 + 6; o.height = D.h; const g = o.getContext('2d');
     const id = g.createImageData(o.width, o.height), d = id.data, C = [[40, 80, 200], [60, 170, 60], [240, 140, 30], [255, 255, 255]];
     for (let y = 0; y < D.h; y++) for (let x = 0; x < D.w; x++) {
