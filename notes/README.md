@@ -100,3 +100,40 @@
 調整：`MOTION = { gain: 0.36, capX: 0.035, capY: 0.03, idle: 0.008 }`（臉／陀螺儀／拖曳都乘 gain，再柔性夾在 ±3.5 cm／±3 cm），
 天空 3.2→2.2、雲 1.7→1.1（上限 3.0→2.0）。臉偏 5 cm：眼睛 1.8 cm，中層大積雲約 12 %＋狗 2 % ≈ 14 %，時鐘 ≤ 6°。
 農曆：iPhone Safari 的 day 不一定是阿拉伯數字 → `lunarText()` 數字、中文數字都接，缺 part 時用單獨的 month／day 格式補。
+
+## 天空／雲的幅度 + 卡住再跳（2026-12-02 第二次，「左右上下的幅度可以再做調整 再多參考些」「天空跟雲的幅度在調整」）
+使用者的第二段錄影（ScreenRecording_12-02-2026 11-05-22_1.mp4，220×480 31.7 s，App 內建瀏覽器）逐格量：
+- 房子（軸心）完全不動，狗左右 14 px（6.3 % 畫面寬）、上下 12 px → 反推眼睛 x −1.9～+3.3 cm、y −1.4～+3.1 cm：一直頂到上限。
+- 雲是動最多的東西：遠層 k = 0.46（螢幕位移／眼睛位移）→ 左右擺 38 % 畫面寬、上下 17 % 畫面高（狗只有 6 %）。
+- 動作是「完全停住 0.5–1.5 秒 → 一格跳 4–6 % 畫面寬」：水面一直在動（畫面沒卡），是臉的偵測卡住
+  （App 內建 WebView 的 video.currentTime 很久才跳一次／臉暫時丟失 → 1.5 s 後切到 idle → 臉回來時一格跳回去）。
+改法：
+- `face.js`：用 requestVideoFrameCallback 判斷新畫面，加保底「至少每 70 ms 偵測一次」，不再只看 currentTime。
+- `main.js`：眼睛改用臨界阻尼彈簧＋速度上限（`follow()`，ω 14/s、最高 8 cm/s）→ 2 cm 的跳變成 0.35 s 的滑動（舊的一格跳 1.26 cm）；
+  臉丟失：先停 0.4 s，再以 1.2 s 時間常數回正中，6 秒內不切到別的輸入。
+- 左右／上下分開：`MOTION.gainX/gainY`、`capX/capY`。
+- 天空／雲深度壓縮：雲深度 = clouds × depthRel^cloudsPow（物理 1/sinθ 的平方根，三層差距保留但不會差 6 倍）。
+- 測試工具：`tools/amp_sheet.py`（左／中／右／上／下五格對照）、`tools/replay_video.py`（用錄影反推的頭部動作重播：舊 vs 新並排 mp4，
+  眼睛軌跡 `work/rec3_eye.json`、`web/assets/_replay.json`）。
+
+網路參考（研究整理，[S] = 來源寫的數字）：
+- Apple MotionEffects 範例（UIInterpolatingMotionEffect）：背景 ±25 pt 橫／±32 pt 直、前景 ±15 pt [S] → 約 7.8 % 寬／5.6 % 高。
+  iOS 7 Perspective Zoom 桌布多留邊：寬 +7–8 %、高 +10–11 % [S]（手機傾斜輸入，不是頭的位移）。
+- parallax.js（wagerfield）：scalarX = scalarY = 10 % [S]；Parallax-Layer-Layout（Adevinta）：parallaxScaleVertical 範例 0.25 [S]。
+- Samsung Watch Face Studio 視差教學：三層 ±60／±40／±20 px，±45° [S]。
+- Teather & Stuerzlinger 2008：頭部視差放大 1/2/3/5 倍，8 人中 7 人選 3 倍 [S]；Jaekl 2002：覺得「世界不動」的增益約 1.45，
+  左右與上下差不多 [S]；Ware 1993：延遲約 200 ms 就明顯變差 [S]。
+- Cicek 2018（iPhone X 頭部追蹤）：上下點頭比左右轉頭不舒服 [S]；水平視差顯示器「人的移動以水平為主」[S]；
+  HUD 眼框寬約 127 mm、高 50–76 mm [S] → 上下約左右的 0.4–0.6。
+- Keshavarz & Hecht 2011：多軸運動比單軸更暈 [S]；Apple Reduce Motion：視差屬於要減弱的動態 [S]；WCAG 2.3.3。
+- 手機觀看距離 32–37 cm [S]（我們 D0 = 32 cm）。
+建議值（研究整理）：頭偏 5 cm，天空 ≈ 15 % 寬（10–20 %，上限約 25 %）、主體反方向 3–5 %；上下每 cm 約左右的 0.6 倍
+（5 cm ≈ 4 % 高），上下上限約左右的一半；小死區；延遲 < 100 ms；Reduce Motion 要減弱。
+
+定案：
+- `MOTION = { gainX 0.5, gainY 0.3, capX 0.028, capY 0.016, dead 0.006, springFace 18, vmax 0.12 }`，上限改用 `softCap`
+  （55 % 以內線性，之後 tanh）；頭的微動 x³/(x²+0.6²cm)；`prefers-reduced-motion` → 只留 30 %。
+- `DEPTH = { sky 1.5, clouds 0.66, cloudsPow 0.5, cloudsMax 1.2 }` → 地平線小雲 1.2、大積雲 0.80、高空雲 0.56（視窗高）。
+- 頭偏 5 cm：天空 14 % 寬／4.3 % 高、地平線小雲 12.5 %、大積雲 9.3 %／2.8 %、狗反方向 2.9 %、時鐘 4.2°（上限 5°）。
+- 用錄影的頭部動作重播（`renders/replay_old_vs_new_2026-12-02.mp4`）：大積雲左右擺 33 → 21 % 寬、上下 15 → 5.5 % 高；
+  最大一次跳動 15 → 4.7 % 寬；狗的擺動不變（6.4 %），所以立體的前後分離感保留。

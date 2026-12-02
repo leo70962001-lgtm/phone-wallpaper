@@ -21,12 +21,25 @@ const [PX, PY, PW, PH] = geo.photo;
 const refToF = (u, v) => [PX + u / REF.w * PW, PY + v / REF.h * PH];
 
 // 深度：視窗高度為單位（手機上 1 ≈ 13 cm），正 = 玻璃後面。軸心 = 房子
-const DEPTH = { sky: 2.2, clouds: 1.1, cloudsMax: 2.0, trees: 0.12, house: 0, dog: -0.17, groundMin: -0.45 };
-// 晃動幅度（2026-12-02 依參考影片調）：頭／手機偏 5 cm 時，遠景相對主體滑動 ——
-//   iOS 26 Spatial Scenes ≈ 3 %、Fire Phone Dynamic Perspective ≈ 15–25 %、Doui Lab のぞいて ≈ 30 % 畫面寬；
-//   舊版直接用臉的位置 → 雲 32–49 %，時鐘看成 9° 以上的斜角，太暈。
-// 現在：臉的位移 × gain，再柔性夾在 ±capX／±capY 公尺 → 雲約 10–14 %、狗約 1 %、時鐘最多約 6°。
-const MOTION = { gain: 0.36, capX: 0.035, capY: 0.03, idle: 0.008 };
+// 雲：三層的深度 = clouds × (1/sinθ 相對值)^cloudsPow（保留遠近順序，但差距壓小）
+const DEPTH = { sky: 1.5, clouds: 0.66, cloudsPow: 0.5, cloudsMax: 1.2, trees: 0.12, house: 0, dog: -0.17, groundMin: -0.45 };
+// 晃動幅度（2026-12-02 第二次，依使用者錄影＋網路參考；詳細見 notes/README.md）：
+//   參考：iOS 26 Spatial Scenes ≈ 3 %、Apple MotionEffects 範例背景 ±25 pt 橫／±32 pt 直、Fire Phone ≈ 15–25 %、
+//   のぞいて ≈ 30 % 畫面寬；Teather 2008 頭部視差放大 2–3 倍最受歡迎；Cicek 2018：上下點頭比左右轉頭不舒服；
+//   水平視差顯示器／HUD 眼框：上下範圍約左右的 0.4–0.6。
+//   舊版問題：每 cm 的靈敏度還好（大積雲 ≈ 11 %／頭偏 5 cm），但上限太大 → 手機一直晃到 ±3.5／±3 cm，
+//   大積雲左右擺 ±22 % 畫面寬、上下 ±10 % 畫面高。
+// 現在（頭偏 5 cm）：大積雲 ≈ 10 % 畫面寬、地平線小雲／天空 ≈ 15 %、狗反方向 ≈ 3 %、時鐘 ≈ 4.5°；
+//   上下每 cm 只有左右的 0.6 倍（大積雲 ≈ 3 % 畫面高）；上限：大積雲左右最多 ±11 %、上下 ±3.3 %。
+const MOTION = {
+  gainX: 0.5, gainY: 0.3,                 // 頭（臉）移動 → 眼睛移動的倍率；上下 = 左右 × 0.6
+  capX: 0.028, capY: 0.016, idle: 0.008,  // 眼睛的柔性上限（公尺）：上下約左右的一半多
+  dead: 0.006,                            // 頭的微動（< 6 mm）幾乎不動，避免追蹤雜訊抖動
+  faceHold: 400, faceBack: 1200,          // 看不到臉：先停 0.4 s，再以 1.2 s 時間常數回正中
+  springFace: 18, spring: 8, vmax: 0.12,  // 彈簧角頻率（1/s）、眼睛最大速度（m/s）→ 不會一格跳很遠
+};
+// 系統開了「減少動態效果」→ 晃動只留 30 %
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { MOTION.gainX *= 0.3; MOTION.gainY *= 0.3; MOTION.idle = 0; }
 const CLOCK_NEAR = -0.08;                    // 時鐘最前面那一點：在玻璃前一點，但在狗後面
 // 地面（水＋池邊）：池的遠端 = 0（房子腳下），狗腳那排 = 狗的深度，中間照透視 1/(v − 消失線)
 const VH = geo.horizon, VP = geo.paw, VV = VH - 0.05 * WIN.h;
@@ -59,7 +72,7 @@ const tex = (name) => new Promise((res, rej) => loader.load(`assets/${name}.webp
 const LAYERS = [
   { name: 'sky', ext: [-FW, -FH, 2 * FW, 2 * FH], depth: () => DEPTH.sky },
   // 雲：依高度分三層（遠／中／近），各自照真實速度往右飄；越高的雲越近 → 視差越大（depthRel ∝ 1/sinθ）
-  ...geo.cloudBands.map((c) => ({ name: c.name, ext: [-FW, 0, 2 * FW, FH], depth: () => Math.min(DEPTH.cloudsMax, DEPTH.clouds * c.depthRel), drift: c.speed })),
+  ...geo.cloudBands.map((c) => ({ name: c.name, ext: [-FW, 0, 2 * FW, FH], depth: () => Math.min(DEPTH.cloudsMax, DEPTH.clouds * c.depthRel ** DEPTH.cloudsPow), drift: c.speed })),
   { name: 'trees', depth: () => DEPTH.trees },
   { name: 'house', depth: () => DEPTH.house },
   { name: 'water', depth: (u, v) => groundDepth(v), seg: [2, 260], water: true },
@@ -209,6 +222,14 @@ function softRange(t, lo, hi) {
   if (t < lo + m) return lo + m - m * Math.tanh((lo + m - t) / m);
   return t;
 }
+
+// 晃動上限：上限的 55 % 以內原封不動，之後用 tanh 慢慢靠近上限（不會突然停住）
+function softCap(t, c) {
+  const k = 0.55 * c, m = c - k, a = Math.abs(t);
+  return a <= k ? t : Math.sign(t) * (k + m * Math.tanh((a - k) / m));
+}
+// 頭的微動：x³/(x²+d²) → 幾 mm 的追蹤雜訊被壓掉，超過 2–3 cm 就幾乎是原值
+const deadZone = (x) => x * x * x / (x * x + MOTION.dead * MOTION.dead);
 
 // ---------------------------------------------------------------- clock fit (neutral eye)
 const CLOCK_ROT = { y: -0.5, z: 0.045 };     // 右邊比較靠近（參考圖的透視）
@@ -375,7 +396,17 @@ function askGyro() {
 
 // ---------------------------------------------------------------- loop
 const clk = new THREE.Timer(); clk.connect(document);
-const eye = new THREE.Vector3(0, 0, 0.32);
+const eye = new THREE.Vector3(0, 0, 0.32), eyeVel = new THREE.Vector3();
+// 眼睛用「臨界阻尼彈簧 + 速度上限」追目標：小動作跟得很緊，突然的大跳變成 0.2–0.4 秒的滑動
+function follow(tx, ty, tzv, dt, w) {
+  const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n, T = [tx, ty, tzv], K = ['x', 'y', 'z'];
+  for (let s = 0; s < n; s++) {
+    for (let i = 0; i < 3; i++) eyeVel[K[i]] += (w * w * (T[i] - eye[K[i]]) - 2 * w * eyeVel[K[i]]) * h;
+    const sp = Math.hypot(eyeVel.x, eyeVel.y);
+    if (sp > MOTION.vmax) { eyeVel.x *= MOTION.vmax / sp; eyeVel.y *= MOTION.vmax / sp; }
+    eye.addScaledVector(eyeVel, h);
+  }
+}
 let override = null, mode = 'idle', t = 0;
 function frame() {
   clk.update(); const dt = Math.min(clk.getDelta(), 0.1); t += dt;
@@ -393,30 +424,34 @@ function frame() {
   const z0 = view.D0;
   let tx = 0, ty = 0, tzv = z0;
   const b0 = eyeBounds(z0);
+  const lost = now - tracker.seen;
   if (override) { ({ x: tx, y: ty, z: tzv } = override); mode = 'test'; }
-  else if (tracker.running && tracker.eye && now - tracker.seen < 1500) {
-    tx = tracker.eye.x * MOTION.gain; ty = tracker.eye.y * MOTION.gain; tzv = Math.max(0.15, tracker.eye.z); mode = 'face';
+  else if (tracker.running && tracker.eye && lost < MOTION.faceHold + 4 * MOTION.faceBack) {
+    // 看得到臉就跟著臉。暫時看不到（手機轉太多、背光、手遮到）→ 先停一下，再慢慢回正中；
+    // 不馬上換成別的輸入，臉回來時也是滑過去 → 不會「停住 → 一格跳很遠」。
+    const fade = lost < MOTION.faceHold ? 1 : Math.exp(-(lost - MOTION.faceHold) / MOTION.faceBack);
+    tx = deadZone(tracker.eye.x) * MOTION.gainX * fade; ty = deadZone(tracker.eye.y) * MOTION.gainY * fade;
+    tzv = z0 + (Math.max(0.15, tracker.eye.z) - z0) * fade; mode = fade === 1 ? 'face' : 'face-lost';
   } else if (drag.active || now - drag.last < 1500) {
-    tx = drag.x * MOTION.gain; ty = drag.y * MOTION.gain; mode = 'drag';
+    tx = drag.x * MOTION.gainX; ty = drag.y * MOTION.gainY; mode = 'drag';
   } else if (mouse.on) {
     // 游標在畫面邊緣 = 晃到上限，中間 = 正中
     tx = mouse.x * MOTION.capX; ty = mouse.y * MOTION.capY; mode = 'mouse';
   } else if (now - gyro.last < 2500) {
-    tx = gyro.x * MOTION.gain; ty = gyro.y * MOTION.gain; mode = 'gyro';
+    tx = gyro.x * MOTION.gainX; ty = gyro.y * MOTION.gainY; mode = 'gyro';
   } else {
     // 放著不動：慢慢晃；放開拖曳後先彈回
     drag.x *= Math.exp(-dt * 2.5); drag.y *= Math.exp(-dt * 2.5);
     // 放著不動：在正中附近慢慢晃 ±2 cm（像手拿著手機的微動）
     const A = Math.min(MOTION.idle, 0.6 * Math.min(-b0.xlo, b0.xhi, -b0.ylo, b0.yhi));
-    tx = drag.x * MOTION.gain + A * Math.sin(t * 0.42); ty = drag.y * MOTION.gain + A * 0.6 * Math.sin(t * 0.61 + 1.1); mode = 'idle';
+    tx = drag.x * MOTION.gainX + A * Math.sin(t * 0.42); ty = drag.y * MOTION.gainY + A * 0.6 * Math.sin(t * 0.61 + 1.1); mode = 'idle';
   }
-  if (!override && !split) { tx = softRange(tx, -MOTION.capX, MOTION.capX); ty = softRange(ty, -MOTION.capY, MOTION.capY); }
+  if (!override && !split) { tx = softCap(tx, MOTION.capX); ty = softCap(ty, MOTION.capY); }
   if (!split) {
     const b = eyeBounds(tzv);
     tx = softRange(tx, b.xlo, b.xhi); ty = softRange(ty, b.ylo, b.yhi);
   }
-  const a = 1 - Math.exp(-dt * (mode === 'face' ? 20 : 10));
-  eye.x += (tx - eye.x) * a; eye.y += (ty - eye.y) * a; eye.z += (tzv - eye.z) * a;
+  follow(tx, ty, tzv, dt, mode === 'face' ? MOTION.springFace : MOTION.spring);
   if (!split) {                                       // 平滑之後再保險一次
     const b = eyeBounds(eye.z);
     eye.x = Math.min(Math.max(eye.x, b.xlo), b.xhi); eye.y = Math.min(Math.max(eye.y, b.ylo), b.yhi);
@@ -445,13 +480,14 @@ if (/[?&]fakecam\b/.test(location.search)) (await import('./_fakecam.js')).insta
 // ---------------------------------------------------------------- test hooks
 window.__wall = {
   view, geo, eye, LAYERS, clock, camera, tracker, eyeBounds, water, refit: () => fitClock(),
+  DEPTH, MOTION, relayout: () => { placeLayers(); fitClock(); },
   state: () => ({ camState, mode, faceEye: tracker.eye, spread }),
   advance: (sec) => { t += sec; for (const L of LAYERS) if (L.uDrift) L.uDrift.value = (t * L.drift / geo.cloudPeriod) % 1; if (water) water.uTime.value = t; return t; },
   // 測試：眼睛直接跳過去（一樣套用不穿幫的範圍），回傳實際用的位置
   setEye: (x, y, z) => {
     override = x == null ? null : { x, y, z: z ?? view.D0 };
     if (!override) return null;
-    eye.set(x, y, override.z);
+    eye.set(x, y, override.z); eyeVel.set(0, 0, 0);
     if (!split) { const b = eyeBounds(eye.z); eye.x = softRange(eye.x, b.xlo, b.xhi); eye.y = softRange(eye.y, b.ylo, b.yhi); }
     override.x = eye.x; override.y = eye.y;
     setCamera(eye); renderer.render(scene, camera);
