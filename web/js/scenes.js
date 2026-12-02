@@ -80,9 +80,9 @@ export const SCENES = [
       ground: { lin: [0, 0.6, 2032, 0.03] },
       rider: { depth: -0.03, front: true },
     },
-    // 每個字的框跟原圖自動擬合（RMS 3.8 px，含冒號）：底線往右下 −0.128、字距 0.86、字寬 ×1.34、冒號往下 0.24 字高
-    clock: { rect: [0.0636, 0.156, 0.9478, 0.4749], rot: { x: 0, y: -0.2, z: 0.005 }, ramp: [1, 1],
-      layout: { baseSlope: -0.128, track: 0.86, cond: 1.336, colonDrop: 0.238 },
+    // 位置先跟原圖逐字擬合，再照使用者畫的兩條線（數字的 pass line）加斜：上緣斜率 0.23、下緣 0.31（右邊的字比較高）→ RMS 1.6 px
+    clock: { rect: [0.0647, 0.1448, 0.951, 0.4914], rot: { x: 0.325, y: -0.366, z: 0.004 }, ramp: [0.963, 1],
+      layout: { baseSlope: -0.128, track: 0.885, cond: 1.296, colonDrop: 0.238 },
       near: 0.06, font: 'ref', tint: [0.604, 0.604, 0.604], env: 'studio',
       // 玻璃：在數字裡面跟原圖逐像素比（縮小 6 倍的 MAE），用擬合後的字位置重新搜尋 → 16.8：上暗下亮、帶一點暖的銀灰霧面
       glass: { transmission: 0.772, roughness: 0.578, thickness: 0.3, iridescence: 0.1, envMapIntensity: 0.965 },
@@ -100,9 +100,9 @@ export const SCENES = [
       legs: { depth: 0.05 },
       girl: { depth: 0.05, front: true },
     },
-    // 每個字的框跟原圖自動擬合（RMS 3.1 px）：第二排從第一排寬 ×1.14 開始、行距 0.12 字高、字距 0.95
-    clock: { rect: [0.04, 0.2035, 0.9503, 0.8311], rot: { x: 0.015, y: -0.098, z: -0.06 }, ramp: [1, 1],
-      layout: { mode: 'stack', stagger: 1.14, gap: 0.119, track: 0.946 },
+    // 位置先跟原圖逐字擬合，再照使用者畫的線讓每一排各自往右下斜（「13」0.19／0.20、「46」0.18／0.17）→ RMS 1.2 px
+    clock: { rect: [0.04, 0.1957, 0.9503, 0.8379], rot: { x: 0.005, y: -0.073, z: -0.06 }, ramp: [1, 1],
+      layout: { mode: 'stack', stagger: 1.13, gap: 0.117, track: 0.951, baseSlope: -0.108 },
       near: 0.03, font: 'ref', tint: [0.871, 1, 0.871],
       // 玻璃：自動搜尋＋「46」那排再亮一點（原圖 218/245/164）：乳白、往下帶萊姆綠；擬合後的字位置上 MAE 17.5
       glass: { transmission: 0.814, roughness: 0.561, thickness: 0.25, iridescence: 0.15, envMapIntensity: 1.6 },

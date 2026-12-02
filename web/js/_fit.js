@@ -52,3 +52,6 @@ export function run(q0, steps, apply, passes = 6) {
   const r = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => +(+x).toFixed(3)) : +(+v).toFixed(3)]));
   return { start: +start.toFixed(1), be: +be.toFixed(1), best: r(best), det: err().det };
 }
+
+// 直接給畫面座標（boxes() 的單位）的目標
+export function setTargets(T) { TS = T; return TS; }

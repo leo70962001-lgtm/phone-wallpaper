@@ -165,6 +165,14 @@ uniform vec3 uGT, uGB, uAT, uAB;`)
       const b = this.row([...mm], -0.5 - gap / 2, () => 1, track);
       const shift = a.w * st;
       for (const m of b.meshes) m.position.x += shift;
+      if (L.baseSlope) {
+        // 每一排各自斜（使用者畫的線：每排的上下緣都往右下）：以那一排的中心為軸
+        for (const [row, cx] of [[a.meshes, a.w / 2], [b.meshes, shift + b.w / 2]]) for (const m of row) {
+          m.geometry.boundingBox || m.geometry.computeBoundingBox();
+          const xc = m.position.x + m.geometry.boundingBox.max.x * m.scale.x / 2;
+          m.position.y += L.baseSlope * (xc - cx);
+        }
+      }
       const w = Math.max(a.w, b.w + shift);
       this.width = w;
       this.inner.position.set(-w / 2, 0, -0.025);

@@ -311,7 +311,10 @@ let clockFit = null;
 function fitClock() {
   clock.setText(frozenTime || timeText());
   clock.rotation.set(S.clock.rot.x || 0, S.clock.rot.y, S.clock.rot.z || 0);
-  const [x0, y0, x1, y1] = S.clock.rect, WIN = S.WIN;
+  let [x0, y0, x1, y1] = S.clock.rect; const WIN = S.WIN;
+  // 畫面比桌布窄（左右被裁掉）：時鐘整個等比縮小、上緣不動，數字才不會被切掉（使用者截圖裡「6」被切）
+  const vis = view.vwF / WIN.w;
+  if (vis < 0.999) { const k = Math.max(vis - 0.02, 0.6); x0 = WIN.cx + (x0 - WIN.cx) * k; x1 = WIN.cx + (x1 - WIN.cx) * k; y1 = y0 + (y1 - y0) * k; }
   const tw = (x1 - x0) * view.s, th = (y1 - y0) * view.s;            // 目標：螢幕上的寬高（公尺）
   const tcx = ((x0 + x1) / 2 - WIN.cx) * view.s, tcy = -((y0 + y1) / 2 - WIN.cy) * view.s;
   const d = 0.1 * view.Href;
@@ -571,7 +574,6 @@ addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') switchScene(sceneIdx + 1, 1);
   else if (e.key === 'ArrowLeft') switchScene(sceneIdx - 1, -1);
   else if (e.key === 'Escape') openPicker(false);
-  else if (e.key === ' ') { setSplit(!split); markPicker(); }
 });
 function setSplit(v) { split = v; }
 
@@ -646,7 +648,8 @@ function frame() {
   const target = split ? 2.6 : 1;
   if (Math.abs(spread - target) > 1e-3) { spread += (target - spread) * (1 - Math.exp(-dt * 3.5)); placeLayers(); }
   const sp = THREE.MathUtils.clamp((spread - 1) / 1.6, 0, 1);
-  for (const L of LAYERS) L.frame.material.opacity = sp * 0.8;
+  for (const L of LAYERS) L.frame.material.opacity = 0;          // 卡片外框不畫了（使用者：「詭異的白線」）
+  $('splitHint').classList.toggle('show', split);
   scene.background.copy(BG0).lerp(BG1, sp);
 
   const z0 = view.D0;
