@@ -6,6 +6,9 @@
 // 一般桌布的鎖屏文字／時鐘位置（視窗比例）：照小獵犬那張量的
 const UI = { lock: 0.0745, date: 0.1085, lunar: 0.1357 };
 const CLOCK = [0.125, 0.115, 0.873, 0.444];
+// 清玻璃（使用者：「數字的玻璃質感參考之前增加玻璃質感的設定」）：看得到後面、有折射、倒角有亮暗邊、彩虹色散；
+// 顏色只留很淡（attenuationDistance 拉長）。比較見 notes/README.md。
+export const GLASS_CLEAR = { transmission: 0.92, roughness: 0.1, thickness: 0.8, dispersion: 5, iridescence: 0.3, envMapIntensity: 2.2, attenuationDistance: 0.6 };
 
 export const SCENES = [
   {
@@ -27,7 +30,7 @@ export const SCENES = [
     },
     // 兩行錯開（13 左上、46 右下），貓頭從「4」的下緣探進來；圓體
     clock: { rect: [0.2, 0.17, 0.86, 0.6], rot: { x: -0.1, y: -0.16 }, near: 0.12, font: 'thin', layout: { mode: 'stack', stagger: 0.45, gap: -0.04 },
-      tint: 0x7a6650, glass: { transmission: 0.88, roughness: 0.16, thickness: 1.0 } },
+      tint: 0xfff0dc, glass: { roughness: 0.2, transmission: 0.86 } },   // 清玻璃＋一點霧面（白雲上才看得到），淡淡暖色
     uiShadow: 'rgba(90, 60, 20, .35)', bg: [0xa9cdef, 0x15120d],
   },
   {
@@ -43,7 +46,7 @@ export const SCENES = [
     },
     // 一行細長字、大小一致，整塊稍微斜；電線桿跟電線從數字前面穿過（像華為的塔）
     clock: { rect: [0.1, 0.14, 0.9, 0.46], rot: { x: -0.06, y: -0.2, z: 0.01 }, ramp: [1, 1], near: 0.3, font: 'thin',
-      tint: 0x6c7584, glass: { transmission: 0.88, roughness: 0.16, thickness: 1.0 } },
+      tint: 0xe6f1ff, glass: { roughness: 0.2, transmission: 0.86 } },   // 同上，淡淡的天空藍
     bg: [0x5d93d6, 0x0d1219],
   },
   {
@@ -62,7 +65,7 @@ export const SCENES = [
     },
     // 一行細長字；樹枝從右上垂下來蓋住「46」
     // 玻璃薄一點：厚玻璃會把後面的斜張橋折射成第二座塔（使用者圈出來的「重影」）
-    clock: { rect: [0.1, 0.15, 0.9, 0.47], rot: { x: -0.06, y: -0.22, z: 0.01 }, ramp: [1, 1], near: 0.15, font: 'thin', tint: 0xffe6cc, glass: { thickness: 0.08 } },
+    clock: { rect: [0.1, 0.15, 0.9, 0.47], rot: { x: -0.06, y: -0.22, z: 0.01 }, ramp: [1, 1], near: 0.15, font: 'thin', tint: 0xffe6cc, glass: { thickness: 0.5 } },
     water: { caustic: 0, glint: [1.0, 0.78, 0.5], amp: 0.8 },
     uiShadow: 'rgba(70, 30, 10, .4)', bg: [0xd99a6c, 0x120c0a],
   },
@@ -94,8 +97,7 @@ export const SCENES = [
     },
     // 使用者畫的：兩行大字像房間裡的物件，下面那行站在地板上（牆前 0.07 → 地板那排在螢幕 0.917），乾燥花蓋住右下；
     // 琥珀色煙燻玻璃（淺色牆上白玻璃看不清：「數字明顯些」），影子落在陽光照到的牆上
-    clock: { rect: [0.24, 0.25, 0.76, 0.917], rot: { x: -0.03, y: -0.08 }, near: 0.0, font: 'thin', layout: { mode: 'stack', stagger: 0.12, gap: -0.02 }, tint: 0x857058,
-      glass: { transmission: 0.88, roughness: 0.16, thickness: 0.7 } },
+    clock: { rect: [0.24, 0.25, 0.76, 0.917], rot: { x: -0.03, y: -0.08 }, near: 0.0, font: 'thin', layout: { mode: 'stack', stagger: 0.12, gap: -0.02 }, tint: 0xf5e6cf },
     clockShadow: { mask: 'sunmask.webp', wall: 'wall', light: [0.7, -0.45, -0.55], opacity: 0.26, color: 0x6b5a48, order: 1.5 },
     ui: '#5a4a3b', uiShadow: 'rgba(255, 250, 240, .5)', bg: [0xe9e2d8, 0x141210],
   },
@@ -216,7 +218,7 @@ function genericSetup(geo, cfg) {
       return out;
     },
     clock: { rect: [WIN.x + cr[0] * WIN.w, fr(cr[1]), WIN.x + cr[2] * WIN.w, fr(cr[3])],
-      rot: cfg.clock?.rot || { y: -0.5, z: 0.045 }, near: cfg.clock?.near ?? -0.08, tint: cfg.clock?.tint, ramp: cfg.clock?.ramp, glass: cfg.clock?.glass, font: cfg.clock?.font, layout: cfg.clock?.layout },
+      rot: cfg.clock?.rot || { y: -0.5, z: 0.045 }, near: cfg.clock?.near ?? -0.08, tint: cfg.clock?.tint, ramp: cfg.clock?.ramp, glass: { ...GLASS_CLEAR, ...(cfg.clock?.glass || {}) }, font: cfg.clock?.font, layout: cfg.clock?.layout },
     ui: { lock: fr(UI.lock), date: fr(UI.date), lunar: fr(UI.lunar) },
     uiShadow: cfg.uiShadow, uiColor: cfg.ui,
     water: geo.horizon != null ? { horizon: geo.horizon, vanish: vv, cx: WIN.cx, ...(cfg.water || {}) } : null,

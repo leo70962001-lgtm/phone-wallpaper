@@ -352,7 +352,7 @@ async function build(state, count) {
   const [cx0, cy0, cx1, cy1] = clock.rect;
   const bd = bgc.getImageData(win[0] + cx0 * win[2], win[1] + cy0 * win[3], Math.max(1, (cx1 - cx0) * win[2]), Math.max(1, (cy1 - cy0) * win[3])).data;
   let lum = 0; for (let i = 0; i < bd.length; i += 16) lum += (bd[i] + bd[i + 1] + bd[i + 2]) / 3; lum /= bd.length / 16;
-  if (lum > 165) Object.assign(clock, { tint: 0x6e6658, glass: { transmission: 0.86, roughness: 0.2, thickness: 0.55 } });
+  Object.assign(clock, { tint: lum > 165 ? 0xf2e8d8 : 0xe4f4ff });   // 玻璃質感照小獵犬那張；亮的背景給一點暖色
   // 縮圖
   const th = document.createElement('canvas'); th.width = 240; th.height = Math.round(240 / ASPECT);
   const tc = th.getContext('2d'); tc.drawImage(bg, win[0], win[1], win[2], win[3], 0, 0, th.width, th.height); tc.drawImage(sub, win[0], win[1], win[2], win[3], 0, 0, th.width, th.height);

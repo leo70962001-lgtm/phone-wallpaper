@@ -70,7 +70,8 @@ export class GlassClock extends THREE.Group {
     const shapes = this.font.generateShapes(ch, s);
     const round = this.fontName === 'rounded', thin = this.fontName === 'thin';
     const geo = new THREE.ExtrudeGeometry(shapes, {
-      depth: round ? 0.03 : thin ? 0.02 : 0.018, bevelEnabled: true, bevelThickness: round ? 0.03 : thin ? 0.012 : 0.016, bevelSize: round ? 0.022 : thin ? 0.008 : 0.014,
+      // 細字：筆畫細 → 玻璃做厚一點、倒角做高一點，邊緣才抓得到光、折射得到後面（玻璃感）
+      depth: round ? 0.03 : thin ? 0.05 : 0.018, bevelEnabled: true, bevelThickness: round ? 0.03 : thin ? 0.03 : 0.016, bevelSize: round ? 0.022 : thin ? 0.013 : 0.014,
       bevelSegments: 6, curveSegments: 16,
     });
     geo.translate(0, -this.base * s, 0);

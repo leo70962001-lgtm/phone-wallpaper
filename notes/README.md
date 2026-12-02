@@ -203,3 +203,13 @@
   每一層在自己的深度區間 [近, 遠] 裡照 DA3 排遠近（3–97 % 百分位正規化）→ 深度格子寫進 scene.json（`layers[].grid`，前端雙線性內插）。
   區間：貓 town 0.30–0.95、cat −0.065…−0.03、plants；巷弄 town −0.03…0.9；夕陽 skyline 0.8–1.0、water 0.12–0.9、embank、branch −0.17…−0.07；
   海 sea 0.15–0.95、shore −0.05…0.2；牆 floor、vase。層跟層的前後還是由區間決定（時鐘夾在中間不會亂）。
+
+### 數字的玻璃質感（「參考之前增加玻璃質感的設定」，2026-12-02）
+- 問題：為了在亮天空／白牆上看得到，cat／lane／wall 用了深色 attenuation＋厚玻璃 → 看起來像灰／咖啡色塑膠，沒有玻璃感。
+- 改法：
+  1. 時鐘自己的反射環境（`makeStudioEnv`）：攝影棚式 equirect（上面帶天空色的亮頂、四條直立柔光燈條＋一條橫的、地平線以下深灰地板）→
+     倒角／側面有亮線＋暗邊，白色背景上也看得出玻璃的輪廓（場景本身的亮貼圖反射不出對比）。
+  2. 清玻璃 `GLASS_CLEAR`（5 張新桌布＋上傳的照片）：transmission 0.92、roughness 0.1、thickness 0.8（看得到後面、有折射）、dispersion 5、
+     iridescence 0.3、env 2.2、attenuationDistance 0.6（顏色很淡）；貓／巷弄在白雲上加一點霧面（roughness 0.2、transmission 0.86）。
+     小獵犬保留原本的乳白磨砂玻璃（transmission 0.55、roughness 0.32、iridescence 0.5）。
+  3. 細字的玻璃做厚：擠出 0.05、倒角高 0.03／寬 0.013（原本 0.02／0.012／0.008），邊緣才抓得到光、折射得到後面。

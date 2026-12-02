@@ -5,13 +5,13 @@
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
 // 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
-import { FaceTracker } from './face.js?v=mx5r0nno';
-import { GlassClock, loadClockFont } from './clock.js?v=mx5r0nno';
-import { makeWater } from './water.js?v=mx5r0nno';
-import { makePetals } from './petals.js?v=mx5r0nno';
-import { makeClockShadow } from './clockshadow.js?v=mx5r0nno';
-import { SCENES, setupScene } from './scenes.js?v=mx5r0nno';
-import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mx5r0nno';
+import { FaceTracker } from './face.js?v=mx5r9unt';
+import { GlassClock, loadClockFont } from './clock.js?v=mx5r9unt';
+import { makeWater } from './water.js?v=mx5r9unt';
+import { makePetals } from './petals.js?v=mx5r9unt';
+import { makeClockShadow } from './clockshadow.js?v=mx5r9unt';
+import { SCENES, setupScene } from './scenes.js?v=mx5r9unt';
+import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mx5r9unt';
 
 const $ = (id) => document.getElementById(id);
 // 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
@@ -65,10 +65,35 @@ const font = await loadClockFont();
 const clock = new GlassClock(font);
 scene.add(clock);
 const CLOCK_MAT0 = { att: clock.mat.attenuationColor.clone(), ramp: clock.ramp.slice(),
-  glass: { transmission: clock.mat.transmission, roughness: clock.mat.roughness, thickness: clock.mat.thickness, attenuationDistance: clock.mat.attenuationDistance } };
+  glass: { transmission: clock.mat.transmission, roughness: clock.mat.roughness, thickness: clock.mat.thickness, attenuationDistance: clock.mat.attenuationDistance,
+    dispersion: clock.mat.dispersion, iridescence: clock.mat.iridescence, envMapIntensity: clock.mat.envMapIntensity } };
 
 // ---------------------------------------------------------------- 目前的桌布
-let S = null, LAYERS = [], water = null, petals = null, cshadow = null, envTex = null, sceneIdx = 0;
+let S = null, LAYERS = [], water = null, petals = null, cshadow = null, envTex = null, studioTex = null, sceneIdx = 0;
+
+// 攝影棚環境（equirect canvas → PMREM）：天空色的亮頂、四條直立的柔光燈條、地平線以下深灰地板
+function makeStudioEnv(sky) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  const top = sky.clone().lerp(new THREE.Color(0xffffff), 0.35), hz = sky.clone().lerp(new THREE.Color(0xffffff), 0.75);
+  const css = (col, k = 1) => `rgb(${Math.round(col.r * 255 * k)},${Math.round(col.g * 255 * k)},${Math.round(col.b * 255 * k)})`;
+  let gr = g.createLinearGradient(0, 0, 0, 128);
+  gr.addColorStop(0, css(top, 0.9)); gr.addColorStop(1, css(hz));
+  g.fillStyle = gr; g.fillRect(0, 0, 512, 128);
+  gr = g.createLinearGradient(0, 128, 0, 256);
+  gr.addColorStop(0, '#3a3a40'); gr.addColorStop(0.15, '#1e1e23'); gr.addColorStop(1, '#111114');
+  g.fillStyle = gr; g.fillRect(0, 128, 512, 128);
+  // 柔光燈條（直立）＋上方一條橫的：玻璃邊上的亮線
+  g.filter = 'blur(3px)';
+  g.fillStyle = 'rgba(255,255,255,0.95)';
+  for (const x of [40, 168, 296, 424]) g.fillRect(x, 34, 22, 96);
+  g.fillRect(0, 18, 512, 10);
+  g.filter = 'none';
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
+  const env = pmrem.fromEquirectangular(t).texture; t.dispose();
+  return env;
+}
 
 async function buildScene(idx) {
   const cfg = SCENES[idx];
@@ -141,10 +166,16 @@ async function buildScene(idx) {
   const envSrc = texs[0].clone(); envSrc.mapping = THREE.EquirectangularReflectionMapping; envSrc.needsUpdate = true;
   envTex = pmrem.fromEquirectangular(envSrc).texture; envSrc.dispose();
   scene.environment = envTex;
+  // 時鐘玻璃自己的反射環境：攝影棚那種（上面亮、幾條柔光燈條、下面暗地板）。
+  // 倒角跟側面就會有暗邊＋亮邊 → 在白牆、白雲上也看得出是玻璃（場景本身的亮貼圖反射不出對比）
+  studioTex?.dispose();
+  studioTex = makeStudioEnv(new THREE.Color(S.bg[0]));
+  clock.mat.envMap = studioTex;
   BG0.set(S.bg[0]); BG1.set(S.bg[1]);
   clock.mat.attenuationColor.copy(S.clock.tint != null ? new THREE.Color(S.clock.tint) : CLOCK_MAT0.att);
-  // 玻璃：亮的天空（白雲）上，白色磨砂玻璃看不清 → 那幾張用比較透、帶一點暖灰的玻璃
+  // 玻璃：小獵犬＝原本的乳白磨砂玻璃；其他張＝清玻璃（scenes.js 的 GLASS_CLEAR），邊緣靠攝影棚環境的明暗線
   Object.assign(clock.mat, CLOCK_MAT0.glass, S.clock.glass || {});
+  clock.mat.needsUpdate = true;
   clock.ramp = S.clock.ramp || CLOCK_MAT0.ramp;
   // 數字編排：字型、一行／兩行錯開（scenes.js 的 clock.font / clock.layout）
   const fname = S.clock.font || 'antonio';
