@@ -9,7 +9,8 @@ const CLOCK = [0.125, 0.115, 0.873, 0.444];
 // 參考鎖屏（小獵犬原圖）的玻璃（使用者：「要一樣」「厚度也是」）：薄的霧面玻璃板、看得到後面的天空和雲、細細的亮邊。
 // 六張＋上傳的照片都用這個當預設；長按選單「玻璃設定」可以每張自己調（存在 localStorage），「重設」回到這裡。
 // 跟原圖並排比過三組（work/_glassref2.jpg）：乳白霧面、比天空亮、看得到後面的雲、薄板 → 這組。
-export const GLASS_REF = { transmission: 0.5, roughness: 0.38, thickness: 0.25, dispersion: 2.5, iridescence: 0.45, envMapIntensity: 1.6, attenuationDistance: 0.3 };
+// 第二次（「做到一樣」）：在數字裡面跟參考圖逐像素比（模糊後的 MAE）自動搜尋 → 折射 0.6、彩虹邊少一點。
+export const GLASS_REF = { transmission: 0.5, roughness: 0.38, thickness: 0.6, dispersion: 2.5, iridescence: 0.25, envMapIntensity: 1.6, attenuationDistance: 0.3 };
 export const GLASS_SHAPE = { depth: 0.012, bevel: 0.008 };   // 玻璃板的厚度、倒角（字高 = 1）：參考圖是薄板
 
 export const SCENES = [
@@ -143,7 +144,10 @@ function poolSetup(geo) {
       { d: groundDepth(FH), u0: 0, u1: FW, v1: FH },                 // 地面最近那排：左右、下緣
       { d: groundDepth((VH + FH) / 2), u0: 0, u1: FW },
     ],
-    clock: { rect: [cx0, cy0, cx1, cy1], rot: { y: -0.5, z: 0.045 }, near: -0.08, font: 'ref', glass: GLASS_REF },
+    // 跟參考鎖屏逐字對齊（使用者畫線：數字的頂端、底線都往右上）：每個字的上下左右框自動擬合（RMS 17.6 → 9.5 px）
+    // → 往後仰 x −0.425、右邊近 y −0.5、左小右大 0.85→1.12、字距 0.86、字寬 ×1.2（冒號不變）
+    clock: { rect: [cx0, cy0, cx1, cy1], rot: { x: -0.425, y: -0.5, z: 0 }, ramp: [0.85, 1.12], layout: { track: 0.86, cond: 1.2 },
+      near: -0.08, font: 'ref', glass: GLASS_REF },
     ui: { lock: refF(141), date: refF(186), lunar: refF(222) },
     water: { horizon: VH, vanish: VV, cx: WIN.cx },
     bg: [0x2f86d6, 0x0c1522],

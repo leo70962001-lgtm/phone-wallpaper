@@ -111,14 +111,15 @@ export class GlassClock extends THREE.Group {
   // 一排字：回傳寬度；sc(i, n) = 第 i 個字的大小
   row(chars, y, sc, track) {
     let x = 0; const meshes = [];
+    const cond = this.layout.cond ?? 1;               // 橫向壓窄（參考鎖屏的字比 Antonio 窄）
     chars.forEach((ch, i) => {
       const { geo, adv } = this.glyph(ch);
       const s = sc(i, chars.length);
       const m = new THREE.Mesh(geo, this.mat);
-      m.scale.setScalar(s);
+      m.scale.set(s * (ch === ':' ? 1 : cond), s, s);
       m.position.set(x, y - 0.5 * s, 0);
       this.inner.add(m); meshes.push(m);
-      x += adv * s * (ch === ':' ? 0.9 : track);
+      x += adv * s * (ch === ':' ? 0.9 : track * cond);
     });
     return { w: x, meshes };
   }
