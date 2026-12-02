@@ -72,10 +72,11 @@ export const SCENES = [
       sky: { depth: 1.6 },
       clouds: { depth: 1.0, drift: 1.4 },
       sea: { ground: [775, 0.95, 1840, 0.12], water: true },
-      shore: { ground: [1103, 0.3, 1840, -0.04], front: true },
+      shore: { ground: [1074, 0.2, 1840, -0.04], front: true },
     },
-    // 兩行錯開、圓體；下面那行碰到海平線，像從海上浮起來
-    clock: { rect: [0.14, 0.16, 0.86, 0.5], rot: { x: -0.1, y: -0.14 }, near: 0.25, font: 'rounded', layout: { mode: 'stack', stagger: 0.5, gap: -0.04 }, tint: 0xffe2c8 },
+    // 數字站在浪花前緣上（使用者畫的線）：一行高窄字，底線沿著浪花前緣（右邊高 ≈ 9°），左邊近一點、大一點；
+    // 濕沙灘在前面蓋住數字的腳；時鐘的深度 = 浪花前緣那排的深度
+    clock: { rect: [0.07, 0.24, 0.93, 0.68], rot: { x: 0, y: -0.08, z: 0 }, ramp: [1.08, 0.92], layout: { baseSlope: 0.07 }, near: 0.15, tint: 0xffe2c8 },
     water: { caustic: 0, glint: [1.0, 0.84, 0.62], amp: 0.9 },
     uiShadow: 'rgba(80, 40, 30, .35)', bg: [0xe8b89a, 0x120d0c],
   },
@@ -89,10 +90,11 @@ export const SCENES = [
       floor: { ground: [1616, 0.1, 1840, -0.04] },
       vase: { depth: -0.03, front: true, sway: { ax: 790, ay: 1450, r: 600, amp: 3, f: 0.22, k: 0.01 } },
     },
-    // 兩行錯開、圓體；乾燥花從右下蓋住「46」的下緣，數字的影子落在陽光照到的牆上
-    clock: { rect: [0.16, 0.19, 0.86, 0.6], rot: { x: -0.05, y: -0.1 }, near: 0.0, font: 'rounded', layout: { mode: 'stack', stagger: 0.5, gap: -0.04 }, tint: 0x8c7b68,
-      glass: { transmission: 0.8, roughness: 0.22, thickness: 0.45 } },
-    clockShadow: { mask: 'sunmask.webp', wall: 'wall', light: [0.7, -0.45, -0.55], opacity: 0.3, color: 0x6b5a48, order: 1.5 },
+    // 使用者畫的：兩行大字像房間裡的物件，下面那行站在地板上（牆前 0.07 → 地板那排在螢幕 0.917），乾燥花蓋住右下；
+    // 琥珀色煙燻玻璃（淺色牆上白玻璃看不清：「數字明顯些」），影子落在陽光照到的牆上
+    clock: { rect: [0.24, 0.25, 0.76, 0.917], rot: { x: -0.03, y: -0.08 }, near: 0.0, font: 'rounded', layout: { mode: 'stack', stagger: 0.12, gap: -0.02 }, tint: 0x857058,
+      glass: { transmission: 0.88, roughness: 0.16, thickness: 0.7 } },
+    clockShadow: { mask: 'sunmask.webp', wall: 'wall', light: [0.7, -0.45, -0.55], opacity: 0.26, color: 0x6b5a48, order: 1.5 },
     ui: '#5a4a3b', uiShadow: 'rgba(255, 250, 240, .5)', bg: [0xe9e2d8, 0x141210],
   },
 ];

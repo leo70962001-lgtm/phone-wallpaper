@@ -117,7 +117,14 @@ export class GlassClock extends THREE.Group {
     }
     // 一行：參考圖的鎖屏時鐘字由左到右越來越大（ramp），底線也跟著往右上
     const r = this.ramp;
-    const { w } = this.row([...text], 0, (i, n) => r[0] + (r[1] - r[0]) * (n > 1 ? i / (n - 1) : 0.5), track);
+    const { w, meshes } = this.row([...text], 0, (i, n) => r[0] + (r[1] - r[0]) * (n > 1 ? i / (n - 1) : 0.5), track);
+    if (L.baseSlope) {
+      // 斜的底線（海邊：數字站在斜斜的浪花前緣上）：每個字保持直立，只是底部落在斜線上
+      meshes.forEach((m) => {
+        const xc = m.position.x + (m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox)).max.x * m.scale.x / 2;
+        m.position.y = -0.5 + L.baseSlope * (xc - w / 2);
+      });
+    }
     this.width = w;
     // 置中：原點在整排字的中心（深度方向也置中）
     this.inner.position.set(-w / 2, 0, -0.025);

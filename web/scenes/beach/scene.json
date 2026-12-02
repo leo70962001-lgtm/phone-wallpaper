@@ -39,5 +39,9 @@
    "edges": "lrb"
   }
  ],
- "shoreTop": 1103
+ "shoreTop": 1074,
+ "foamLine": [
+  -0.16,
+  1257.2
+ ]
 }

@@ -48,17 +48,25 @@ col = unpremultiply(I, S, np.maximum(ca, 0.15))
 cl, per = periodic(np.dstack([col, ca[..., None] * 255]), 260)
 L['clouds'] = save_layer(SID, 'clouds', cl[:, :, :3], cl[:, :, 3] / 255, OUT)
 
-# ---------------------------------------------------------------- shore (base where it differs from seaonly, from the sand edge down)
-_sel0 = (yy > HZ + 30) & (yy < HZ + 200)
-_r0 = np.clip(f32(P['base'])[_sel0].mean(0) / np.maximum(f32(P['seaonly'])[_sel0].mean(0), 1), 0.7, 1.4)
-d = dist(P['base'], np.clip(f32(P['seaonly']) * _r0, 0, 255), 9)
-sm = clean_mask((d > 45) & (yy > HZ + 120), 15, 8000, fill=True)
-top = np.array([np.argmax(sm[:, x] > 0) if sm[:, x].any() else H for x in range(W)], np.float32)
-top = median_filter(top, 61, mode='nearest')
+# ---------------------------------------------------------------- shore = wet sand below the foam front (front layer)
+# 使用者在截圖上畫的線：數字要站在浪花的前緣上 → 前景（濕沙灘）從浪花前緣開始，數字的腳被它蓋住。
+# 浪花前緣：每欄在預估線 ±170 px 內最後一排「白、低飽和」的浪花，再中值濾波（保留真實的波浪曲線）
+Bb = cv2.GaussianBlur(f32(P['base']), (0, 0), 2)
+blum = Bb.mean(2); bsat = (Bb.max(2) - Bb.min(2)) / np.maximum(Bb.max(2), 1)
+foam = (blum > 150) & (bsat < 0.3)
+pred = lambda x: 1234 - 0.271 * (x - 100)          # 使用者畫的線（換成 F px）
+top = []
+for x in range(W):
+    y0, y1 = int(pred(x) - 170), int(pred(x) + 170)
+    idx = np.nonzero(foam[max(0, y0):min(H, y1), x])[0]
+    top.append(max(0, y0) + idx.max() + 2 if len(idx) else pred(x))
+top = median_filter(np.array(top, np.float32), 31, mode='nearest')
+FOAM = np.polyfit(np.arange(W), top, 1)              # 數字底線用的直線
+print('foam front fit y = %.3f x + %.1f' % (FOAM[0], FOAM[1]))
 shore_m = (yy >= top[None, :]).astype(np.uint8) * 255
 SH0 = int(top.min())
 print('shore top', SH0, int(top.max()))
-L['shore'] = save_layer(SID, 'shore', f32(P['base']), feather(shore_m, 2.5), OUT)
+L['shore'] = save_layer(SID, 'shore', f32(P['base']), feather(shore_m, 2.0), OUT)
 
 # ---------------------------------------------------------------- sea (seaonly, tone-matched to base above the shore)
 sel = (yy > HZ + 30) & (yy < SH0 - 20)
@@ -88,7 +96,7 @@ geo = {
         {'name': 'sea', 'edges': 'lrb'},
         {'name': 'shore', 'edges': 'lrb'},
     ],
-    'shoreTop': SH0,
+    'shoreTop': SH0, 'foamLine': [round(float(FOAM[0]), 4), round(float(FOAM[1]), 1)],
 }
 json.dump(geo, open(f'web/scenes/{SID}/scene.json', 'w'), indent=1)
 print('ok', per)
