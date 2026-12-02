@@ -42,6 +42,7 @@ while True:
     for i, p in enumerate(imgs):
         name = os.path.splitext(os.path.basename(p))[0]
         for key, suf in (('save%d' % i, 'depth'), ('savesky%d' % i, 'sky')):
+            if key not in h[pid]['outputs']: continue      # 天空遮罩不一定有輸出
             f = h[pid]['outputs'][key]['images'][0]
             q = urllib.parse.urlencode({'filename': f['filename'], 'subfolder': f.get('subfolder', ''), 'type': 'output'})
             im = Image.open(io.BytesIO(urllib.request.urlopen(URL + '/view?' + q).read())).convert('L')

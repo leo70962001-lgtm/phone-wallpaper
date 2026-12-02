@@ -49,6 +49,33 @@ export class GlassClock extends THREE.Group {
       iridescenceIOR: 1.3,
       envMapIntensity: 1.7,
     });
+    // 漸層玻璃（草地那張：上白下萊姆綠；單車那張：銀灰）：每個字由下往上，乘上一個顏色、再加一點亮
+    this.grad = { top: { value: new THREE.Color(1, 1, 1) }, bot: { value: new THREE.Color(1, 1, 1) },
+      addTop: { value: new THREE.Color(0, 0, 0) }, addBot: { value: new THREE.Color(0, 0, 0) } };
+    this.mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { uGT: this.grad.top, uGB: this.grad.bot, uAT: this.grad.addTop, uAB: this.grad.addBot });
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', `#include <common>
+varying float vGy;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+vGy = position.y;`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+varying float vGy;
+uniform vec3 uGT, uGB, uAT, uAB;`)
+        .replace('#include <opaque_fragment>', `{ float gy = clamp(vGy, 0., 1.);
+  outgoingLight = outgoingLight * mix(uGB, uGT, gy) + mix(uAB, uAT, gy); }
+#include <opaque_fragment>`);
+    };
+    this.mat.customProgramCacheKey = () => 'glass-grad-v1';
+  }
+
+  // { top, bottom: 顏色（乘）, addTop, addBottom: 顏色（加） }；null = 沒有漸層
+  setGrad(g) {
+    // 顏色可以是 hex，也可以是 [r, g, b]（線性，可以大於 1：比原本更亮）
+    const put = (col, v, d) => { if (v == null) col.set(d); else if (Array.isArray(v)) col.setRGB(v[0], v[1], v[2]); else col.set(v); };
+    put(this.grad.top.value, g?.top, 0xffffff); put(this.grad.bot.value, g?.bottom, 0xffffff);
+    put(this.grad.addTop.value, g?.addTop, 0x000000); put(this.grad.addBot.value, g?.addBottom, 0x000000);
   }
 
   setFont(font, name) {
@@ -116,8 +143,9 @@ export class GlassClock extends THREE.Group {
       const { geo, adv } = this.glyph(ch);
       const s = sc(i, chars.length);
       const m = new THREE.Mesh(geo, this.mat);
+      m.userData.colon = ch === ':';
       m.scale.set(s * (ch === ':' ? 1 : cond), s, s);
-      m.position.set(x, y - 0.5 * s, 0);
+      m.position.set(x, y - 0.5 * s - (ch === ':' ? (this.layout.colonDrop || 0) * s : 0), 0);   // 冒號往下挪（單車那張的冒號比較低）
       this.inner.add(m); meshes.push(m);
       x += adv * s * (ch === ':' ? 0.9 : track * cond);
     });
@@ -149,7 +177,7 @@ export class GlassClock extends THREE.Group {
       // 斜的底線（海邊：數字站在斜斜的浪花前緣上）：每個字保持直立，只是底部落在斜線上
       meshes.forEach((m) => {
         const xc = m.position.x + (m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox)).max.x * m.scale.x / 2;
-        m.position.y = -0.5 + L.baseSlope * (xc - w / 2);
+        m.position.y = -0.5 + L.baseSlope * (xc - w / 2) - (m.userData.colon ? (L.colonDrop || 0) : 0);
       });
     }
     this.width = w;

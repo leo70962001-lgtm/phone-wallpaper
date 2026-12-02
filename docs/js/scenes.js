@@ -73,6 +73,43 @@ export const SCENES = [
     uiShadow: 'rgba(70, 30, 10, .4)', bg: [0xd99a6c, 0x120c0a],
   },
   {
+    // 單車女孩（使用者給的圖）：斑馬線上騎單車；數字一行、銀灰霧面玻璃、底線往右下斜，女孩的頭擋住冒號跟 4
+    id: 'bike', title: '單車女孩', sub: '斑馬線・向日葵・銀灰玻璃',
+    geo: 'scenes/bike/scene.json', dir: 'scenes/bike', thumb: 'scenes/bike/thumb.webp',
+    layers: {
+      ground: { lin: [0, 0.6, 2032, 0.03] },
+      rider: { depth: -0.03, front: true },
+    },
+    // 每個字的框跟原圖自動擬合（RMS 3.8 px，含冒號）：底線往右下 −0.128、字距 0.86、字寬 ×1.34、冒號往下 0.24 字高
+    clock: { rect: [0.0636, 0.156, 0.9478, 0.4749], rot: { x: 0, y: -0.2, z: 0.005 }, ramp: [1, 1],
+      layout: { baseSlope: -0.128, track: 0.86, cond: 1.336, colonDrop: 0.238 },
+      near: 0.06, font: 'ref', tint: [0.604, 0.604, 0.604], env: 'studio',
+      // 玻璃：在數字裡面跟原圖逐像素比（縮小 6 倍的 MAE），用擬合後的字位置重新搜尋 → 16.8：上暗下亮、帶一點暖的銀灰霧面
+      glass: { transmission: 0.772, roughness: 0.578, thickness: 0.3, iridescence: 0.1, envMapIntensity: 0.965 },
+      grad: { top: [0.72, 0.72, 0.692], bottom: [1.15, 1.019, 0.91], addBottom: [0.045, 0.045, 0.063] } },
+    bg: [0x3a3a3a, 0x0c0c0c],
+  },
+  {
+    // 草地奔跑（使用者給的圖）：數字兩排錯開，「13」在女孩後面、「46」擋住她的腳；上白下萊姆綠的漸層玻璃
+    id: 'meadow', title: '草地奔跑', sub: '白柵欄・格子洋裝・萊姆綠玻璃',
+    geo: 'scenes/meadow/scene.json', dir: 'scenes/meadow', thumb: 'scenes/meadow/thumb.webp',
+    layers: {
+      trees: { depth: 1.0 },
+      grass: { ground: [900, 0.9, 2032, 0.0] },
+      fence: { depth: 0.35 },
+      legs: { depth: 0.05 },
+      girl: { depth: 0.05, front: true },
+    },
+    // 每個字的框跟原圖自動擬合（RMS 3.1 px）：第二排從第一排寬 ×1.14 開始、行距 0.12 字高、字距 0.95
+    clock: { rect: [0.04, 0.2035, 0.9503, 0.8311], rot: { x: 0.015, y: -0.098, z: -0.06 }, ramp: [1, 1],
+      layout: { mode: 'stack', stagger: 1.14, gap: 0.119, track: 0.946 },
+      near: 0.03, font: 'ref', tint: [0.871, 1, 0.871],
+      // 玻璃：自動搜尋＋「46」那排再亮一點（原圖 218/245/164）：乳白、往下帶萊姆綠；擬合後的字位置上 MAE 17.5
+      glass: { transmission: 0.814, roughness: 0.561, thickness: 0.25, iridescence: 0.15, envMapIntensity: 1.6 },
+      grad: { top: [1.325, 1.253, 1.375], bottom: [1.4, 1.4, 1.4], addTop: [0, 0.009, 0], addBottom: [0.216, 0.157, 0.106] } },
+    uiShadow: 'rgba(0, 40, 0, .35)', bg: [0x6aa84f, 0x0d140b],
+  },
+  {
     // 海邊的黃昏（使用者在 Gemini 生的圖）：粉紅雲慢慢飄、海面有波光，濕沙灘在最前面
     id: 'beach', title: '海邊的黃昏', sub: '浪花・濕沙灘・粉紅雲',
     geo: 'scenes/beach/scene.json', dir: 'scenes/beach', thumb: 'scenes/beach/thumb.webp',
@@ -224,7 +261,7 @@ function genericSetup(geo, cfg) {
       return out;
     },
     clock: { rect: [WIN.x + cr[0] * WIN.w, fr(cr[1]), WIN.x + cr[2] * WIN.w, fr(cr[3])],
-      rot: cfg.clock?.rot || { y: -0.5, z: 0.045 }, near: cfg.clock?.near ?? -0.08, tint: cfg.clock?.tint, ramp: cfg.clock?.ramp, glass: { ...GLASS_REF, ...(cfg.clock?.glass || {}) }, shape: cfg.clock?.shape, env: cfg.clock?.env || 'sky', font: cfg.clock?.font, layout: cfg.clock?.layout },
+      rot: cfg.clock?.rot || { y: -0.5, z: 0.045 }, near: cfg.clock?.near ?? -0.08, tint: cfg.clock?.tint, ramp: cfg.clock?.ramp, glass: { ...GLASS_REF, ...(cfg.clock?.glass || {}) }, shape: cfg.clock?.shape, env: cfg.clock?.env || 'sky', font: cfg.clock?.font, layout: cfg.clock?.layout, grad: cfg.clock?.grad },
     ui: { lock: fr(UI.lock), date: fr(UI.date), lunar: fr(UI.lunar) },
     uiShadow: cfg.uiShadow, uiColor: cfg.ui,
     water: geo.horizon != null ? { horizon: geo.horizon, vanish: vv, cx: WIN.cx, ...(cfg.water || {}) } : null,

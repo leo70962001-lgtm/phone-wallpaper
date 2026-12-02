@@ -173,7 +173,7 @@ async function buildScene(idx) {
   studioTex = makeStudioEnv(new THREE.Color(S.bg[0]));
   clock.mat.envMap = studioTex;
   BG0.set(S.bg[0]); BG1.set(S.bg[1]);
-  clock.mat.attenuationColor.copy(S.clock.tint != null ? new THREE.Color(S.clock.tint) : CLOCK_MAT0.att);
+  clock.mat.attenuationColor.copy(S.clock.tint == null ? CLOCK_MAT0.att : Array.isArray(S.clock.tint) ? new THREE.Color().setRGB(...S.clock.tint) : new THREE.Color(S.clock.tint));
   // 玻璃：小獵犬＝原本的乳白磨砂玻璃；其他張＝清玻璃（scenes.js 的 GLASS_CLEAR），邊緣靠攝影棚環境的明暗線
   Object.assign(clock.mat, CLOCK_MAT0.glass, S.clock.glass || {});
   clock.mat.needsUpdate = true;
@@ -182,6 +182,7 @@ async function buildScene(idx) {
   const fname = S.clock.font || 'antonio';
   clock.setFont(await loadClockFont(fname), fname);
   clock.setLayout(S.clock.layout || {});
+  clock.setGrad(S.clock.grad || null);
   clock.text = '';                                   // ramp／編排可能換了 → 重排
   // 玻璃設定：這張的預設（＝參考圖的玻璃）＋使用者在「玻璃設定」調過的（存在 localStorage，每張分開）
   glassBase = {
