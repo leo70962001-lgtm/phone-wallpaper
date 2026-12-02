@@ -103,9 +103,10 @@ export const SCENES = [
       legs: { depth: 0.05 },
       girl: { depth: 0.05, front: true },
     },
-    // 位置先跟原圖逐字擬合，再照使用者畫的線讓每一排各自往右下斜（「13」0.19／0.20、「46」0.18／0.17）→ RMS 1.2 px
-    clock: { rect: [0.04, 0.1957, 0.9503, 0.8379], rot: { x: 0.005, y: -0.073, z: -0.06 }, ramp: [1, 1],
-      layout: { mode: 'stack', stagger: 1.13, gap: 0.117, track: 0.951, baseSlope: -0.108 },
+    // 「也調整」：跟單車一樣改成整個時鐘在 3D 裡轉（往後仰 0.175、左後右前 −0.495、不翻滾）→ 每個字的四個角順著使用者畫的線
+    // （「13」0.19／0.20、「46」0.18／0.17），筆畫直立（±0.014），字的大小、位置維持原圖（band RMS 6.4 px／504 寬）
+    clock: { rect: [0.04, 0.1996, 0.9503, 0.8426], rot: { x: 0.175, y: -0.495, z: 0 }, ramp: [1, 1],
+      layout: { mode: 'stack', stagger: 1.025, gap: 0.097, track: 0.951, baseSlope: -0.075 },
       near: 0.03, font: 'ref', tint: [0.871, 1, 0.871],
       // 玻璃：自動搜尋＋「46」那排再亮一點（原圖 218/245/164）：乳白、往下帶萊姆綠；擬合後的字位置上 MAE 17.5
       glass: { transmission: 0.814, roughness: 0.561, thickness: 0.25, iridescence: 0.15, envMapIntensity: 1.6 },

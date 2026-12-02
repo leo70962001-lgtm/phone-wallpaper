@@ -5,13 +5,13 @@
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
 // 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
-import { FaceTracker } from './face.js?v=mx5v41x6';
-import { GlassClock, loadClockFont } from './clock.js?v=mx5v41x6';
-import { makeWater } from './water.js?v=mx5v41x6';
-import { makePetals } from './petals.js?v=mx5v41x6';
-import { makeClockShadow } from './clockshadow.js?v=mx5v41x6';
-import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mx5v41x6';
-import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mx5v41x6';
+import { FaceTracker } from './face.js?v=mx5v9b34';
+import { GlassClock, loadClockFont } from './clock.js?v=mx5v9b34';
+import { makeWater } from './water.js?v=mx5v9b34';
+import { makePetals } from './petals.js?v=mx5v9b34';
+import { makeClockShadow } from './clockshadow.js?v=mx5v9b34';
+import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mx5v9b34';
+import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mx5v9b34';
 
 const $ = (id) => document.getElementById(id);
 // 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
