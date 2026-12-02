@@ -1,0 +1,37 @@
+{
+ "size": [
+  1024,
+  1840
+ ],
+ "window": [
+  100,
+  27,
+  824,
+  1786
+ ],
+ "horizon": 1616,
+ "layers": [
+  {
+   "name": "wall",
+   "edges": "lrt"
+  },
+  {
+   "name": "leaves",
+   "edges": ""
+  },
+  {
+   "name": "floor",
+   "edges": "lrb"
+  },
+  {
+   "name": "vase",
+   "edges": ""
+  }
+ ],
+ "vase": [
+  558,
+  966,
+  1023,
+  1705
+ ]
+}

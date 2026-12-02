@@ -1,0 +1,54 @@
+{
+ "size": [
+  1024,
+  1840
+ ],
+ "window": [
+  140,
+  27,
+  824,
+  1786
+ ],
+ "horizon": 779,
+ "layers": [
+  {
+   "name": "sky",
+   "ext": [
+    -1024,
+    -1840,
+    2048,
+    3680
+   ]
+  },
+  {
+   "name": "clouds",
+   "ext": [
+    -1024,
+    0,
+    2048,
+    1840
+   ],
+   "period": 804
+  },
+  {
+   "name": "town",
+   "edges": ""
+  },
+  {
+   "name": "window",
+   "edges": ""
+  },
+  {
+   "name": "plants",
+   "edges": ""
+  },
+  {
+   "name": "cat",
+   "edges": ""
+  },
+  {
+   "name": "curtain",
+   "edges": "ltb"
+  }
+ ]
+}

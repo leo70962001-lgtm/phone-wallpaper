@@ -1,28 +1,19 @@
-// 泳池小獵犬 立體桌布 v2：七張圖層卡片（天空／雲／樹／房子／水／池邊地板／狗）＋ 玻璃立體時鐘。
-// 一打開就用前鏡頭追臉（沒有相機：手機用陀螺儀、電腦用滑鼠），畫面上不顯示任何按鈕或狀態。
-// 單位：公尺。螢幕玻璃在 z = 0（= 軸心，放在房子那一層），眼睛在 +z。狗、池邊、時鐘在玻璃前面（往反方向動），
-// 樹、雲、天空在後面（跟著眼睛動）。每張卡片從「正中的眼睛」往後投影到自己的深度 → 正中看跟原圖一樣。
+// 立體桌布 v3：好幾張「拆成圖層的照片」＋ 玻璃立體時鐘，左右滑（或長按選）換桌布。
+// 一打開就用前鏡頭追臉（沒有相機：手機用陀螺儀、電腦用滑鼠），平常畫面上不顯示任何按鈕或狀態。
+// 單位：公尺。螢幕玻璃在 z = 0（= 軸心），眼睛在 +z。前景／時鐘在玻璃前面（往反方向動），
+// 遠景在後面（跟著眼睛動）。每張卡片從「正中的眼睛」往後投影到自己的深度 → 正中看跟原圖一樣。
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
+// 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
 import { FaceTracker } from './face.js';
 import { GlassClock, loadClockFont } from './clock.js';
 import { makeWater } from './water.js';
+import { makePetals } from './petals.js';
+import { makeClockShadow } from './clockshadow.js';
+import { SCENES, setupScene } from './scenes.js';
 
 const $ = (id) => document.getElementById(id);
-const geo = await (await fetch('assets/layers.json')).json();
-const [FW, FH] = geo.size;
-const WIN = { x: geo.window[0], y: geo.window[1], w: geo.window[2], h: geo.window[3] };
-WIN.cx = WIN.x + WIN.w / 2; WIN.cy = WIN.y + WIN.h / 2;
-const ASPECT0 = WIN.w / WIN.h;
 
-// 參考鎖屏（640×1409 螢幕截圖）上量到的時鐘外框 → F 座標（透過照片框）
-const REF = { w: 640, h: 1409, clock: [107, 195, 557, 630] };
-const [PX, PY, PW, PH] = geo.photo;
-const refToF = (u, v) => [PX + u / REF.w * PW, PY + v / REF.h * PH];
-
-// 深度：視窗高度為單位（手機上 1 ≈ 13 cm），正 = 玻璃後面。軸心 = 房子
-// 雲：三層的深度 = clouds × (1/sinθ 相對值)^cloudsPow（保留遠近順序，但差距壓小）
-const DEPTH = { sky: 1.5, clouds: 0.66, cloudsPow: 0.5, cloudsMax: 1.2, trees: 0.12, house: 0, dog: -0.17, groundMin: -0.45 };
 // 晃動幅度（2026-12-02 第二次，依使用者錄影＋網路參考；詳細見 notes/README.md）：
 //   參考：iOS 26 Spatial Scenes ≈ 3 %、Apple MotionEffects 範例背景 ±25 pt 橫／±32 pt 直、Fire Phone ≈ 15–25 %、
 //   のぞいて ≈ 30 % 畫面寬；Teather 2008 頭部視差放大 2–3 倍最受歡迎；Cicek 2018：上下點頭比左右轉頭不舒服；
@@ -40,87 +31,124 @@ const MOTION = {
 };
 // 系統開了「減少動態效果」→ 晃動只留 30 %
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) { MOTION.gainX *= 0.3; MOTION.gainY *= 0.3; MOTION.idle = 0; }
-const CLOCK_NEAR = -0.08;                    // 時鐘最前面那一點：在玻璃前一點，但在狗後面
-// 地面（水＋池邊）：池的遠端 = 0（房子腳下），狗腳那排 = 狗的深度，中間照透視 1/(v − 消失線)
-const VH = geo.horizon, VP = geo.paw, VV = VH - 0.05 * WIN.h;
-const tz = (v) => 1 / Math.max(v - VV, 1);
-const groundDepth = (v) => v <= VH ? 0 : Math.max(DEPTH.groundMin, DEPTH.dog * (tz(v) - tz(VH)) / (tz(VP) - tz(VH)));
 
 // ---------------------------------------------------------------- renderer / scene
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: false, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: /[?&]snap\b/.test(location.search) });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping;
 const scene = new THREE.Scene();
-const BG0 = new THREE.Color(0x2f86d6), BG1 = new THREE.Color(0x0c1522);
-scene.background = BG0.clone();
+const BG0 = new THREE.Color(), BG1 = new THREE.Color();
+scene.background = new THREE.Color();
 const camera = new THREE.PerspectiveCamera();
 scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x9fb4c0, 0.7));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.position.set(-0.6, 1, 0.8);
 scene.add(sun);
+const pmrem = new THREE.PMREMGenerator(renderer);
 
 const loader = new THREE.TextureLoader();
-const tex = (name) => new Promise((res, rej) => loader.load(`assets/${name}.webp`, (t) => {
+const tex = (url) => new Promise((res, rej) => loader.load(url, (t) => {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   res(t);
 }, undefined, rej));
 
-// ext = 卡片在 F 座標的範圍（天空是 3 倍大的漸層）；ground = 地面（依每一排算深度）
-const LAYERS = [
-  { name: 'sky', ext: [-FW, -FH, 2 * FW, 2 * FH], depth: () => DEPTH.sky },
-  // 雲：依高度分三層（遠／中／近），各自照真實速度往右飄；越高的雲越近 → 視差越大（depthRel ∝ 1/sinθ）
-  ...geo.cloudBands.map((c) => ({ name: c.name, ext: [-FW, 0, 2 * FW, FH], depth: () => Math.min(DEPTH.cloudsMax, DEPTH.clouds * c.depthRel ** DEPTH.cloudsPow), drift: c.speed })),
-  { name: 'trees', depth: () => DEPTH.trees },
-  { name: 'house', depth: () => DEPTH.house },
-  { name: 'water', depth: (u, v) => groundDepth(v), seg: [2, 260], water: true },
-  { name: 'deck', depth: (u, v) => groundDepth(v), seg: [2, 260] },
-  { name: 'dog', depth: () => DEPTH.dog, front: true },
-];
-const [texs, font] = await Promise.all([Promise.all(LAYERS.map((L) => tex(L.name))), loadClockFont()]);
-
-let water = null;
-for (const [i, L] of LAYERS.entries()) {
-  const seg = L.seg || [1, 1];
-  const g = new THREE.PlaneGeometry(1, 1, seg[0], seg[1]);
-  // 照片圖層都留在「不透明」那一輪（玻璃的折射緩衝看得到它們），但用一般的 alpha 混合、照 renderOrder 由後往前畫
-  const m = new THREE.MeshBasicMaterial({ map: texs[i], toneMapped: false, depthWrite: false, depthTest: false });
-  if (L.front) Object.assign(m, { transparent: true });                 // 狗：在玻璃時鐘前面，最後畫
-  else if (i > 0) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
-  if (L.water) water = makeWater(m, { FW, FH, horizon: VH, vanish: VV, cx: WIN.cx });
-  if (L.drift != null) {
-    // 雲層左右無縫循環（cloudPeriod px 一圈）；卡片橫跨 3 倍寬，取樣位置每格往左挪 → 雲往右飄
-    const P = geo.cloudPeriod, [x0] = L.ext;
-    texs[i].wrapS = THREE.RepeatWrapping;
-    texs[i].repeat.set(3 * FW / P, 1); texs[i].offset.set(x0 / P, 0);
-    L.uDrift = { value: 0 };
-    m.onBeforeCompile = (sh) => {
-      sh.uniforms.uDrift = L.uDrift;
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uDrift;')
-        .replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = texture2D( map, vMapUv - vec2( uDrift, 0. ) );\ndiffuseColor *= sampledDiffuseColor;');
-    };
-    m.customProgramCacheKey = () => 'cloud-drift';
-  }
-  L.mesh = new THREE.Mesh(g, m);
-  L.mesh.renderOrder = L.front ? 10 : i;
-  L.mesh.frustumCulled = false;
-  scene.add(L.mesh);
-  // 拆開模式時看得到的卡片外框
-  L.frame = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3)),
-    new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, depthTest: false }));
-  L.frame.renderOrder = 20; L.frame.frustumCulled = false;
-  scene.add(L.frame);
-}
-// 玻璃的環境反射：天空漸層
-const pmrem = new THREE.PMREMGenerator(renderer);
-const envSrc = texs[0].clone(); envSrc.mapping = THREE.EquirectangularReflectionMapping; envSrc.needsUpdate = true;
-scene.environment = pmrem.fromEquirectangular(envSrc).texture;
-
+const font = await loadClockFont();
 const clock = new GlassClock(font);
 scene.add(clock);
+const CLOCK_MAT0 = { att: clock.mat.attenuationColor.clone(), ramp: clock.ramp.slice(),
+  glass: { transmission: clock.mat.transmission, roughness: clock.mat.roughness, thickness: clock.mat.thickness, attenuationDistance: clock.mat.attenuationDistance } };
+
+// ---------------------------------------------------------------- 目前的桌布
+let S = null, LAYERS = [], water = null, petals = null, cshadow = null, envTex = null, sceneIdx = 0;
+
+async function buildScene(idx) {
+  const cfg = SCENES[idx];
+  const geo = await (await fetch(cfg.geo)).json();
+  const s = setupScene(cfg, geo);
+  const texs = await Promise.all(s.layers.map((L) => tex(L.url)));
+  // 舊的拿掉
+  for (const L of LAYERS) {
+    scene.remove(L.mesh, L.frame);
+    L.mesh.geometry.dispose(); L.mesh.material.map?.dispose(); L.mesh.material.dispose();
+    L.frame.geometry.dispose(); L.frame.material.dispose();
+  }
+  if (petals) { petals.dispose(); petals = null; }
+  if (cshadow) { cshadow.dispose(); cshadow = null; }
+  envTex?.dispose();
+  S = s; LAYERS = s.layers; water = null; sceneIdx = idx;
+  for (const [i, L] of LAYERS.entries()) {
+    const seg = L.seg || [1, 1];
+    const g = new THREE.PlaneGeometry(1, 1, seg[0], seg[1]);
+    // 照片圖層都留在「不透明」那一輪（玻璃的折射緩衝看得到它們），但用一般的 alpha 混合、照 renderOrder 由後往前畫
+    const m = new THREE.MeshBasicMaterial({ map: texs[i], toneMapped: false, depthWrite: false, depthTest: false });
+    if (L.front) Object.assign(m, { transparent: true });                 // 前景：在玻璃時鐘前面，最後畫
+    else if (i > 0) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
+    if (L.water && S.water) water = makeWater(m, { FW: S.FW, FH: S.FH, ...S.water });
+    if (L.drift != null) {
+      // 雲層左右無縫循環（period px 一圈）；卡片橫跨 ext 寬，取樣位置每格往左挪 → 雲往右飄
+      const P = L.period, [x0, , x1] = L.ext;
+      texs[i].wrapS = THREE.RepeatWrapping;
+      texs[i].repeat.set((x1 - x0) / P, 1); texs[i].offset.set(x0 / P, 0);
+      L.uDrift = { value: 0 };
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uDrift = L.uDrift;
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uDrift;')
+          .replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = texture2D( map, vMapUv - vec2( uDrift, 0. ) );\ndiffuseColor *= sampledDiffuseColor;');
+      };
+      m.customProgramCacheKey = () => 'cloud-drift';
+    }
+    if (L.sway) {
+      // 隨風輕擺（樹枝、窗簾）：離固定點越遠擺越多；只挪取樣位置，卡片本身不動
+      const w = L.sway, [x0, y0, x1, y1] = L.ext || [0, 0, S.FW, S.FH], f1 = (n) => n.toFixed(2);
+      const reach = w.byY ? `clamp((fp.y - ${f1(w.ay)}) / ${f1(w.r)}, 0., 1.)` : `clamp(length(fp - vec2(${f1(w.ax)}, ${f1(w.ay)})) / ${f1(w.r)}, 0., 1.)`;
+      L.uSway = { value: 0 };
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uSwayT = L.uSway;
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uSwayT;')
+          .replace('#include <map_fragment>', `
+  vec2 fp = vec2(${f1(x0)} + vMapUv.x * ${f1(x1 - x0)}, ${f1(y0)} + (1. - vMapUv.y) * ${f1(y1 - y0)});
+  float sw = ${reach};
+  sw *= sw;
+  float ph = uSwayT * ${(2 * Math.PI * w.f).toFixed(4)};
+  vec2 off = ${f1(w.amp)} * sw * vec2(sin(ph + fp.y * ${w.k.toFixed(4)}) + .35 * sin(ph * 2.3 + fp.x * ${(w.k * 1.7).toFixed(4)} + 1.7), .3 * sin(ph * .8 + fp.x * ${w.k.toFixed(4)} + .6));
+  vec4 sampledDiffuseColor = texture2D( map, vMapUv - vec2(off.x / ${f1(x1 - x0)}, -off.y / ${f1(y1 - y0)}) );
+  diffuseColor *= sampledDiffuseColor;`);
+      };
+      m.customProgramCacheKey = () => 'sway-' + (S.id || '') + L.name;
+    }
+    L.mesh = new THREE.Mesh(g, m);
+    L.mesh.renderOrder = L.front ? 10 + i : i;
+    L.mesh.frustumCulled = false;
+    scene.add(L.mesh);
+    // 拆開模式時看得到的卡片外框
+    L.frame = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3)),
+      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, depthTest: false }));
+    L.frame.renderOrder = 40; L.frame.frustumCulled = false;
+    scene.add(L.frame);
+  }
+  // 玻璃的環境反射：天空那張
+  const envSrc = texs[0].clone(); envSrc.mapping = THREE.EquirectangularReflectionMapping; envSrc.needsUpdate = true;
+  envTex = pmrem.fromEquirectangular(envSrc).texture; envSrc.dispose();
+  scene.environment = envTex;
+  BG0.set(S.bg[0]); BG1.set(S.bg[1]);
+  clock.mat.attenuationColor.copy(S.clock.tint != null ? new THREE.Color(S.clock.tint) : CLOCK_MAT0.att);
+  // 玻璃：亮的天空（白雲）上，白色磨砂玻璃看不清 → 那幾張用比較透、帶一點暖灰的玻璃
+  Object.assign(clock.mat, CLOCK_MAT0.glass, S.clock.glass || {});
+  clock.ramp = S.clock.ramp || CLOCK_MAT0.ramp;
+  clock.text = '';                                   // ramp 可能換了 → 重排
+  if (S.petals) petals = makePetals(scene, S.petals);
+  // 時鐘投在牆上的影子（只在陽光照到的地方）
+  if (S.clockShadow) cshadow = makeClockShadow(scene, clock, await tex(S.clockShadow.mask), S.clockShadow);
+  $('ui').style.setProperty('--shadow', S.uiShadow || 'rgba(0, 40, 90, .25)');
+  $('ui').style.setProperty('--ui', S.uiColor || '#fff');
+  if (window.__wall) window.__wall.DEPTH = S.DEPTH;
+  layout();
+}
 
 // ---------------------------------------------------------------- layout
 const view = {};
@@ -132,7 +160,8 @@ function mmPerPx(framed) {
 }
 
 function layout() {
-  const vw = innerWidth, vh = innerHeight;
+  if (!S) return;
+  const vw = innerWidth, vh = innerHeight, WIN = S.WIN;
   const framed = vw / vh > 0.62;
   let w = vw, h = vh;
   if (framed) { h = Math.round(vh * 0.92); w = Math.round(h * 0.4615); }
@@ -143,25 +172,25 @@ function layout() {
   phone.style.setProperty('--w', w + 'px');
   phone.style.setProperty('--h', h + 'px');
   renderer.setSize(w, h, false);
-  const a = w / h;
-  const vwF = a <= ASPECT0 ? WIN.h * a : WIN.w, vhF = vwF / a;     // 看得到的 F 範圍（cover）
+  const a = w / h, aspect0 = WIN.w / WIN.h;
+  const vwF = a <= aspect0 ? WIN.h * a : WIN.w, vhF = vwF / a;     // 看得到的 F 範圍（cover）
   const mm = mmPerPx(framed);
   Object.assign(view, { w, h, framed, vwF, vhF, Wm: w * mm / 1000, Hm: h * mm / 1000 });
   view.s = view.Wm / vwF;                                          // 每個 F px 在螢幕上幾公尺
   view.D0 = framed ? 0.55 : 0.32;                                  // 平常看螢幕的距離
   view.Href = WIN.h * view.s;
   const sxF = w / vwF, y0F = WIN.cy - vhF / 2;
-  const refY = (v) => (PY + v / REF.h * PH - y0F) * sxF;
-  $('lock').style.top = (refY(141) - w * 0.031) + 'px';
-  $('date').style.top = (refY(186) - w * 0.023) + 'px';
-  $('lunar').style.top = (refY(222) - w * 0.023) + 'px';
+  const fy = (v) => (v - y0F) * sxF;
+  $('lock').style.top = (fy(S.ui.lock) - w * 0.031) + 'px';
+  $('date').style.top = (fy(S.ui.date) - w * 0.023) + 'px';
+  $('lunar').style.top = (fy(S.ui.lunar) - w * 0.023) + 'px';
   placeLayers();
   fitClock();
 }
 
 // F 影像座標 → 螢幕點 → 從正中的眼睛投影到深度 d（d < 0 = 玻璃前面）
 function backProject(u, v, d) {
-  const X = (u - WIN.cx) * view.s, Y = -(v - WIN.cy) * view.s;
+  const X = (u - S.WIN.cx) * view.s, Y = -(v - S.WIN.cy) * view.s;
   const k = (view.D0 + d) / view.D0;
   return [X * k, Y * k, -d];
 }
@@ -169,7 +198,7 @@ function backProject(u, v, d) {
 let spread = 1;                     // 拆開模式：深度倍率（動畫）
 function placeLayers() {
   for (const L of LAYERS) {
-    const [x0, y0, x1, y1] = L.ext || [0, 0, FW, FH];
+    const [x0, y0, x1, y1] = L.ext || [0, 0, S.FW, S.FH];
     const pos = L.mesh.geometry.attributes.position, uv = L.mesh.geometry.attributes.uv;
     for (let i = 0; i < pos.count; i++) {
       const u = x0 + uv.getX(i) * (x1 - x0), v = y0 + (1 - uv.getY(i)) * (y1 - y0);
@@ -177,32 +206,26 @@ function placeLayers() {
     }
     pos.needsUpdate = true;
     L.mesh.geometry.computeBoundingSphere();
+    // 會飄動的前景（飛機）：F px → 公尺（在自己的深度上）
+    L.kpx = view.s * (view.D0 + L.depth(0, 0) * view.Href * spread) / view.D0;
     const f = L.frame.geometry.attributes.position;
     [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].forEach(([u, v], j) =>
-      f.setXYZ(j, ...backProject(u, v, L.depth(u, Math.max(v, VH + 1)) * view.Href * spread)));
+      f.setXYZ(j, ...backProject(u, v, L.depth(u, S.frameV(v)) * view.Href * spread)));
     f.needsUpdate = true;
   }
+  if (petals) petals.place(view, S, spread);
+  if (cshadow) cshadow.place(view, S, S.DEPTH[S.clockShadow.wall] * view.Href * spread);
   placeClockDepth();
 }
 
 // ---------------------------------------------------------------- 不穿幫：眼睛的可移動範圍
 // 卡片在深度 d、眼睛在 (ex, ey, ez)：視窗邊 xw 看到卡片上的 X = ex(1−k) + xw·k，k = (ez+d)/ez。
 // 每個「有邊」的卡片要求視窗四邊看到的點都在卡片裡 → 對 ex、ey 各是一組線性不等式。
-function constraints() {
-  const H = view.Href * spread;
-  return [
-    { d: DEPTH.sky * H, u0: -FW, u1: 2 * FW, v0: -FH, v1: 2 * FH },
-    { d: DEPTH.trees * H, u0: 0, u1: FW },
-    { d: DEPTH.dog * H, u0: PX + 4 },                                  // 狗的身體在照片左邊被切掉
-    { d: groundDepth(FH) * H, u0: 0, u1: FW, v1: FH },                 // 地面最近那排：左右、下緣
-    { d: groundDepth((VH + FH) / 2) * H, u0: 0, u1: FW },
-  ];
-}
 function eyeBounds(ez) {
-  const s = view.s, D0 = view.D0, hw = view.Wm / 2, hh = view.Hm / 2;
+  const s = view.s, D0 = view.D0, hw = view.Wm / 2, hh = view.Hm / 2, H = view.Href * spread, WIN = S.WIN;
   const b = { xlo: -Infinity, xhi: Infinity, ylo: -Infinity, yhi: Infinity };
-  for (const c of constraints()) {
-    const d = c.d; if (Math.abs(d) < 1e-6) continue;
+  for (const c of S.constraints()) {
+    const d = c.d * H; if (Math.abs(d) < 1e-6) continue;
     const k = (ez + d) / ez, m = 1 - k, sc = (D0 + d) / D0;
     const lim = (val, lower) => { if (m > 0) { if (lower) b.xlo = Math.max(b.xlo, val); else b.xhi = Math.min(b.xhi, val); } else { if (lower) b.xhi = Math.min(b.xhi, val); else b.xlo = Math.max(b.xlo, val); } };
     const limY = (val, lower) => { if (m > 0) { if (lower) b.ylo = Math.max(b.ylo, val); else b.yhi = Math.min(b.yhi, val); } else { if (lower) b.yhi = Math.min(b.yhi, val); else b.ylo = Math.max(b.ylo, val); } };
@@ -232,13 +255,11 @@ function softCap(t, c) {
 const deadZone = (x) => x * x * x / (x * x + MOTION.dead * MOTION.dead);
 
 // ---------------------------------------------------------------- clock fit (neutral eye)
-const CLOCK_ROT = { y: -0.5, z: 0.045 };     // 右邊比較靠近（參考圖的透視）
 let clockFit = null;
 function fitClock() {
   clock.setText(frozenTime || timeText());
-  clock.rotation.set(0, CLOCK_ROT.y, CLOCK_ROT.z);
-  const [x0, y0] = refToF(REF.clock[0], REF.clock[1]);
-  const [x1, y1] = refToF(REF.clock[2], REF.clock[3]);
+  clock.rotation.set(0, S.clock.rot.y, S.clock.rot.z);
+  const [x0, y0, x1, y1] = S.clock.rect, WIN = S.WIN;
   const tw = (x1 - x0) * view.s, th = (y1 - y0) * view.s;            // 目標：螢幕上的寬高（公尺）
   const tcx = ((x0 + x1) / 2 - WIN.cx) * view.s, tcy = -((y0 + y1) / 2 - WIN.cy) * view.s;
   const d = 0.1 * view.Href;
@@ -264,9 +285,9 @@ function fitClock() {
     clock.scale.z = clock.scale.y;
     clock.position.x += (tcx - (mnx + mxx) / 2) * k;
     clock.position.y += (tcy - (mny + mxy) / 2) * k;
-    // 最前面那一點放在 CLOCK_NEAR（沿著視線推，螢幕上的位置不變）
+    // 最前面那一點放在 clock.near（沿著視線推，螢幕上的位置不變）
     box.setFromObject(clock, true);
-    const want = -CLOCK_NEAR * view.Href, dz = want - box.max.z;
+    const want = -S.clock.near * view.Href, dz = want - box.max.z;
     const z1 = clock.position.z + dz, r = (view.D0 - z1) / (view.D0 - clock.position.z);
     clock.position.set(clock.position.x * r, clock.position.y * r, z1);
     clock.scale.multiplyScalar(r);
@@ -321,6 +342,40 @@ function setCamera(e) {
   camera.updateMatrixWorld(true);
 }
 
+// ---------------------------------------------------------------- 換桌布：左右快速滑一下／長按打開選單
+const picker = $('picker'), strip = $('strip');
+let switching = false;
+async function switchScene(idx, dir = 1) {
+  idx = (idx + SCENES.length) % SCENES.length;
+  if (switching || (idx === sceneIdx && S)) return;
+  switching = true;
+  canvas.style.setProperty('--dx', (dir * -6) + '%');
+  canvas.classList.add('out');
+  await new Promise((r) => setTimeout(r, 260));
+  try { await buildScene(idx); } catch (e) { console.error(e); }
+  try { localStorage.setItem('wall.scene', SCENES[idx].id); } catch (e) { /* 私密模式 */ }
+  history.replaceState(null, '', location.pathname + location.search.replace(/([?&])s=[^&]*&?/, '$1').replace(/[?&]$/, '') + '#' + SCENES[idx].id);
+  canvas.style.setProperty('--dx', (dir * 6) + '%');
+  renderer.render(scene, camera);
+  requestAnimationFrame(() => { canvas.classList.remove('out'); canvas.style.setProperty('--dx', '0%'); });
+  markPicker();
+  showName();
+  switching = false;
+}
+let nameTimer = 0;
+function showName() {
+  const el = $('sceneName');
+  el.innerHTML = `<b>${SCENES[sceneIdx].title}</b><span>${SCENES.map((_, i) => `<i${i === sceneIdx ? ' class="on"' : ''}></i>`).join('')}</span>`;
+  el.classList.add('show'); clearTimeout(nameTimer);
+  nameTimer = setTimeout(() => el.classList.remove('show'), 1600);
+}
+strip.innerHTML = SCENES.map((c, i) => `<button class="th" data-i="${i}" aria-label="${c.title}"><img src="${c.thumb}" alt=""><span>${c.title}</span></button>`).join('');
+strip.addEventListener('click', (e) => { const b = e.target.closest('.th'); if (b) { const i = +b.dataset.i; switchScene(i, i > sceneIdx ? 1 : -1); } });
+function markPicker() { strip.querySelectorAll('.th').forEach((b, i) => b.classList.toggle('on', i === sceneIdx)); $('splitBtn').classList.toggle('on', split); }
+function openPicker(v) { picker.classList.toggle('open', v); markPicker(); }
+picker.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === picker) openPicker(false); });
+$('splitBtn').addEventListener('click', () => { setSplit(!split); markPicker(); });
+
 // ---------------------------------------------------------------- 輸入：臉（自動開）／拖曳／滑鼠／陀螺儀 — 全部不顯示
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 const tracker = new FaceTracker($('cam'));
@@ -338,12 +393,14 @@ async function startFace() {
 const drag = { x: 0, y: 0, active: false, last: -1e9 };
 let pressT = 0, pressTimer = 0, split = false;
 canvas.addEventListener('pointerdown', (e) => {
-  drag.active = true; drag.px = e.clientX; drag.py = e.clientY; drag.moved = 0; canvas.setPointerCapture(e.pointerId);
+  drag.active = true; drag.px = e.clientX; drag.py = e.clientY; drag.moved = 0;
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件 */ }
+  drag.sx = e.clientX; drag.sy = e.clientY; drag.st = performance.now();
   const now = performance.now();
   if (now - pressT < 300 && tracker.running) tracker.recenter();      // 點兩下：重新置中
   pressT = now;
   clearTimeout(pressTimer);
-  pressTimer = setTimeout(() => { if (drag.active && drag.moved < 12) setSplit(!split); }, 800);   // 長按：拆開／合起來
+  pressTimer = setTimeout(() => { if (drag.active && drag.moved < 12) openPicker(true); }, 650);   // 長按：桌布選單（含拆開）
 });
 canvas.addEventListener('pointermove', (e) => {
   if (!drag.active) return;
@@ -352,12 +409,28 @@ canvas.addEventListener('pointermove', (e) => {
   drag.moved += Math.abs(e.clientX - drag.px) + Math.abs(e.clientY - drag.py);
   drag.px = e.clientX; drag.py = e.clientY; drag.last = performance.now();
 });
-const up = () => { drag.active = false; clearTimeout(pressTimer); };
+const up = (e) => {
+  if (drag.active && e && e.type === 'pointerup') {
+    // 快速左右滑一下 = 換下一張／上一張
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, dt = performance.now() - drag.st;
+    if (dt < 450 && Math.abs(dx) > Math.max(50, view.w * 0.14) && Math.abs(dx) > 1.8 * Math.abs(dy)) {
+      drag.x = 0; drag.y = 0; drag.last = -1e9;
+      switchScene(sceneIdx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+    }
+  }
+  drag.active = false; clearTimeout(pressTimer);
+};
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 addEventListener('pointerdown', function first() {
   askGyro();
   if (camState === 'tap') startFace();
   if (camState !== 'tap') removeEventListener('pointerdown', first);
+});
+addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') switchScene(sceneIdx + 1, 1);
+  else if (e.key === 'ArrowLeft') switchScene(sceneIdx - 1, -1);
+  else if (e.key === 'Escape') openPicker(false);
+  else if (e.key === ' ') { setSplit(!split); markPicker(); }
 });
 function setSplit(v) { split = v; }
 
@@ -407,13 +480,27 @@ function follow(tx, ty, tzv, dt, w) {
     eye.addScaledVector(eyeVel, h);
   }
 }
+// 時間 t 的動態：雲飄、水流、飛機上下晃、花瓣
+function animate(t) {
+  if (water) water.uTime.value = t;
+  for (const L of LAYERS) {
+    if (L.uDrift) L.uDrift.value = (t * L.drift / L.period) % 1;     // 真實速度（F px／秒）
+    if (L.uSway) L.uSway.value = t;
+    if (L.bob && L.kpx) {
+      const b = L.bob, w = 2 * Math.PI * b.f;
+      L.mesh.position.set(Math.sin(t * w * 0.71 + 0.6) * (b.x || 0) * L.kpx, -Math.sin(t * w) * (b.y || 0) * L.kpx, 0);
+      L.mesh.rotation.z = Math.sin(t * w + 1.2) * (b.r || 0);
+    }
+  }
+  if (petals) petals.update(t);
+  if (cshadow) cshadow.update();
+}
 let override = null, mode = 'idle', t = 0;
 function frame() {
   clk.update(); const dt = Math.min(clk.getDelta(), 0.1); t += dt;
   const now = performance.now();
   tracker.tick(now);
-  if (water) water.uTime.value = t;
-  for (const L of LAYERS) if (L.uDrift) L.uDrift.value = (t * L.drift / geo.cloudPeriod) % 1;   // 真實速度（F px／秒）
+  animate(t);
   // 拆開動畫
   const target = split ? 2.6 : 1;
   if (Math.abs(spread - target) > 1e-3) { spread += (target - spread) * (1 - Math.exp(-dt * 3.5)); placeLayers(); }
@@ -440,9 +527,8 @@ function frame() {
   } else if (now - gyro.last < 2500) {
     tx = gyro.x * MOTION.gainX; ty = gyro.y * MOTION.gainY; mode = 'gyro';
   } else {
-    // 放著不動：慢慢晃；放開拖曳後先彈回
+    // 放著不動：放開拖曳後先彈回，然後在正中附近慢慢晃（像手拿著手機的微動）
     drag.x *= Math.exp(-dt * 2.5); drag.y *= Math.exp(-dt * 2.5);
-    // 放著不動：在正中附近慢慢晃 ±2 cm（像手拿著手機的微動）
     const A = Math.min(MOTION.idle, 0.6 * Math.min(-b0.xlo, b0.xhi, -b0.ylo, b0.yhi));
     tx = drag.x * MOTION.gainX + A * Math.sin(t * 0.42); ty = drag.y * MOTION.gainY + A * 0.6 * Math.sin(t * 0.61 + 1.1); mode = 'idle';
   }
@@ -462,8 +548,12 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
+// 一開始的桌布：網址 #id ／ ?s=id → 上次看的 → 第一張
+const want = (location.hash.slice(1) || new URLSearchParams(location.search).get('s') || (() => { try { return localStorage.getItem('wall.scene'); } catch (e) { return null; } })() || '').trim();
+await buildScene(Math.max(0, SCENES.findIndex((c) => c.id === want)));
+markPicker();
 addEventListener('resize', layout);
-layout();
+addEventListener('hashchange', () => { const i = SCENES.findIndex((c) => c.id === location.hash.slice(1)); if (i >= 0 && i !== sceneIdx) switchScene(i, i > sceneIdx ? 1 : -1); });
 tickDate();
 requestAnimationFrame(frame);
 
@@ -479,10 +569,12 @@ if (/[?&]fakecam\b/.test(location.search)) (await import('./_fakecam.js')).insta
 
 // ---------------------------------------------------------------- test hooks
 window.__wall = {
-  view, geo, eye, LAYERS, clock, camera, tracker, eyeBounds, water, refit: () => fitClock(),
-  DEPTH, MOTION, relayout: () => { placeLayers(); fitClock(); },
-  state: () => ({ camState, mode, faceEye: tracker.eye, spread }),
-  advance: (sec) => { t += sec; for (const L of LAYERS) if (L.uDrift) L.uDrift.value = (t * L.drift / geo.cloudPeriod) % 1; if (water) water.uTime.value = t; return t; },
+  view, eye, clock, camera, tracker, eyeBounds, refit: () => fitClock(),
+  get S() { return S; }, get LAYERS() { return LAYERS; }, get water() { return water; }, get petals() { return petals; },
+  DEPTH: S.DEPTH, MOTION, relayout: () => { placeLayers(); fitClock(); },
+  scenes: SCENES.map((c) => c.id), scene: (id) => { const i = SCENES.findIndex((c) => c.id === id); return i < 0 ? null : (switching = false, buildScene(i).then(markPicker)); },
+  state: () => ({ camState, mode, faceEye: tracker.eye, spread, scene: SCENES[sceneIdx].id }),
+  advance: (sec) => { t += sec; animate(t); return t; },
   // 測試：眼睛直接跳過去（一樣套用不穿幫的範圍），回傳實際用的位置
   setEye: (x, y, z) => {
     override = x == null ? null : { x, y, z: z ?? view.D0 };
@@ -494,21 +586,10 @@ window.__wall = {
     return [eye.x, eye.y, eye.z];
   },
   setTime: (s) => { frozenTime = s; clock.setText(s || timeText()); },
-  split: (v) => setSplit(v),
+  split: (v) => { setSplit(v); spread = v ? 2.6 : 1; placeLayers(); },
   snap: async (name) => {
     renderer.render(scene, camera);
     const url = canvas.toDataURL('image/png');
     return (await fetch('/__snap?name=' + encodeURIComponent(name), { method: 'POST', body: url })).text();
   },
 };
-if (/[?&]ref\b/.test(location.search)) {
-  const img = new Image(); img.src = 'assets/_ref.jpg';
-  img.style.cssText = 'position:absolute;pointer-events:none;opacity:.45;left:0;top:0;transform-origin:0 0';
-  $('phone').appendChild(img);
-  const place = () => {
-    const sx = view.w / view.vwF, x0 = WIN.cx - view.vwF / 2, y0 = WIN.cy - view.vhF / 2;
-    img.style.width = PW * sx + 'px'; img.style.height = PH * sx + 'px';
-    img.style.left = (PX - x0) * sx + 'px'; img.style.top = (PY - y0) * sx + 'px';
-  };
-  img.onload = place; addEventListener('resize', place);
-}

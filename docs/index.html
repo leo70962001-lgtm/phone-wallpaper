@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#1a6fc0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>泳池小獵犬 · 立體桌布</title>
-<meta name="description" content="拆成圖層的照片＋玻璃立體時鐘，前鏡頭追臉，頭一動圖層就錯開。">
-<meta property="og:title" content="泳池小獵犬 · 立體桌布">
-<meta property="og:description" content="拆成圖層的照片＋玻璃立體時鐘，前鏡頭追臉，頭一動圖層就錯開。">
+<title>立體桌布 · 6 張拆層照片＋玻璃時鐘</title>
+<meta name="description" content="6 張拆成圖層的照片（小獵犬、窗邊的貓、夏日巷弄、河邊夕陽、海邊黃昏、午後窗光）＋玻璃立體時鐘，前鏡頭追臉，頭一動圖層就錯開。左右滑換桌布，長按選。">
+<meta property="og:title" content="立體桌布 · 6 張">
+<meta property="og:description" content="拆成圖層的照片＋玻璃立體時鐘，前鏡頭追臉，頭一動圖層就錯開。左右滑換桌布。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://leo70962001-lgtm.github.io/phone-wallpaper/">
 <meta property="og:image" content="https://leo70962001-lgtm.github.io/phone-wallpaper/assets/og.jpg">
@@ -35,6 +35,14 @@
     <svg id="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2h.5A1.5 1.5 0 0 1 19 11.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-8A1.5 1.5 0 0 1 6.5 10H7Zm2 0h6V8a3 3 0 0 0-6 0v2Zm3 4.2a1.6 1.6 0 0 0-.8 3V19h1.6v-1.8a1.6 1.6 0 0 0-.8-3Z"/></svg>
     <div id="date"></div>
     <div id="lunar"></div>
+  </div>
+  <div id="sceneName" aria-live="polite"></div>
+  <!-- 長按畫面才出現：換桌布＋拆開圖層 -->
+  <div id="picker">
+    <div class="sheet">
+      <div id="strip"></div>
+      <button id="splitBtn" type="button">拆開圖層</button>
+    </div>
   </div>
   <video id="cam" playsinline muted></video>
 </div>

@@ -1,20 +1,22 @@
 // 池水：在照片上的水面圖層做「流動」——波紋把照片 UV 推來推去（折射感）＋水底光紋（caustics）＋太陽反光閃點。
 // 用 MeshBasicMaterial.onBeforeCompile 改 map 取樣，顏色空間／alphaTest 流程照舊。
 // 透視：照片是低角度拍的，越靠近池邊（地平線）波紋越密、越扁；用地面距離 z ∝ 1/(v − 消失線) 換算。
-export function makeWater(material, { FW, FH, horizon, vanish, cx }) {
+export function makeWater(material, { FW, FH, horizon, vanish, cx, caustic = 1, glint = [1, 1, 1], amp = 1 }) {
   const uniforms = {
     uTime: { value: 0 },
     uF: { value: [FW, FH] },
     uHz: { value: horizon },          // F px：池水最遠那排
     uVan: { value: vanish },          // F px：消失線（地平線上方一點）
     uCx: { value: cx },
-    uAmp: { value: 1 },               // 整體強度（拆開模式等可以調）
+    uAmp: { value: amp },             // 整體強度（拆開模式等可以調）
+    uCaus: { value: caustic },        // 水底光紋（泳池才有；河面 0）
+    uGlintCol: { value: glint },      // 閃點顏色（夕陽 → 暖色）
   };
   material.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float uTime, uHz, uVan, uCx, uAmp; uniform vec2 uF;
+uniform float uTime, uHz, uVan, uCx, uAmp, uCaus; uniform vec2 uF; uniform vec3 uGlintCol;
 vec2 hash2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return -1. + 2. * fract(sin(p) * 43758.5453); }
 float gnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f);
@@ -47,9 +49,9 @@ float caustic(vec2 g, float t) {
   float isWater = smoothstep(.15, .5, sampledDiffuseColor.a);
   float c = caustic(g * 1.4, t) * (.25 + .75 * near);
   float glint = smoothstep(.55, .9, waves(g * 3.7, t * 1.6)) * smoothstep(.0, .25, -nrm.y * .02 + .1);
-  diffuseColor.rgb += isWater * uAmp * (vec3(.75, .95, 1.) * c * .22 + vec3(1.) * glint * .35 * (1. - near * .5));
+  diffuseColor.rgb += isWater * uAmp * (vec3(.75, .95, 1.) * c * .22 * uCaus + uGlintCol * glint * .35 * (1. - near * .5));
 `);
   };
-  material.customProgramCacheKey = () => 'pool-water-v1';
+  material.customProgramCacheKey = () => 'pool-water-v2';
   return uniforms;
 }

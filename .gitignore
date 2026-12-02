@@ -9,3 +9,4 @@ layers2/
 web/assets/_*
 .claude/
 __pycache__/
+layers3/

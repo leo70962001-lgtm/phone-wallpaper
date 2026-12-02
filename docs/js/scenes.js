@@ -1,0 +1,214 @@
+// 每張桌布的設定：圖層、深度、時鐘位置、文字顏色。
+// 深度單位 = 視窗高度（手機上 1 ≈ 13 cm），正 = 螢幕玻璃後面、負 = 玻璃前面（往反方向動）。
+// 軸心（深度 0）= 螢幕玻璃。時鐘最前面那一點在 clock.near，往左越深（rot.y）。
+// 前景（front: true）在玻璃時鐘前面畫 → 擋住數字，像小獵犬擋住 13:46。
+
+// 一般桌布的鎖屏文字／時鐘位置（視窗比例）：照小獵犬那張量的
+const UI = { lock: 0.0745, date: 0.1085, lunar: 0.1357 };
+const CLOCK = [0.125, 0.115, 0.873, 0.444];
+
+export const SCENES = [
+  {
+    id: 'pool', title: '泳池小獵犬', sub: '小獵犬・泳池・夏天的雲',
+    geo: 'assets/layers.json', dir: 'assets', thumb: 'assets/thumb.webp', setup: poolSetup,
+  },
+  {
+    // 窗邊的貓：窗框＝螢幕玻璃；時鐘浮在窗外（窗框、貓、窗簾在它前面，街景、雲在後面）
+    id: 'cat', title: '窗邊的貓', sub: '午後・窗台・小鎮屋頂',
+    geo: 'scenes/cat/scene.json', dir: 'scenes/cat', thumb: 'scenes/cat/thumb.webp',
+    layers: {
+      sky: { depth: 1.6 },
+      clouds: { depth: 1.0, drift: 1.8 },
+      town: { ground: [779, 0.95, 1840, 0.32] },
+      window: { depth: 0, front: true },
+      plants: { depth: -0.025, front: true },
+      cat: { depth: -0.045, front: true },
+      curtain: { depth: -0.1, front: true, sway: { ax: 100, ay: 0, r: 1500, amp: 5, f: 0.11, k: 0.004, byY: true } },
+    },
+    clock: { rect: [0.21, 0.12, 0.84, 0.53], near: 0.12, tint: 0x9a8670, glass: { transmission: 0.8, roughness: 0.22, thickness: 0.45 } },
+    uiShadow: 'rgba(90, 60, 20, .35)', bg: [0xa9cdef, 0x15120d],
+  },
+  {
+    // 夏日巷弄：巷子照透視（深度格子），電線桿與電線在時鐘前面，柴犬趴在最前面
+    id: 'lane', title: '夏日巷弄', sub: '柴犬・電線・積雲',
+    geo: 'scenes/lane/scene.json', dir: 'scenes/lane', thumb: 'scenes/lane/thumb.webp',
+    layers: {
+      sky: { depth: 1.6 },
+      clouds: { depth: 1.05, drift: 2.2 },
+      town: { front: true },
+      wires: { front: true },
+      dog: { depth: -0.02, front: true },
+    },
+    clock: { near: 0.3, tint: 0x8a8f99, glass: { transmission: 0.8, roughness: 0.22, thickness: 0.45 } },
+    bg: [0x5d93d6, 0x0d1219],
+  },
+  {
+    // 河邊的夕陽：太陽在天空那層（最遠），樹枝在最前面隨風擺，水面有波光
+    id: 'sunset', title: '河邊的夕陽', sub: '斜張橋・倒影・兩個人',
+    geo: 'scenes/sunset/scene.json', dir: 'scenes/sunset', thumb: 'scenes/sunset/thumb.webp',
+    layers: {
+      sky: { depth: 1.6 },
+      skyline: { depth: 0.9 },
+      bridge: { depth: 0.7 },
+      water: { ground: [1065, 0.85, 1840, 0.12], water: true },
+      embank: { ground: [1296, 0.16, 1840, -0.04], front: true },
+      people: { depth: 0.03, front: true },
+      branch: { depth: -0.12, front: true, sway: { ax: 1024, ay: 0, r: 1100, amp: 7, f: 0.16, k: 0.006 } },
+    },
+    clock: { rect: [0.125, 0.14, 0.873, 0.46], near: 0.15, tint: 0xffe6cc },
+    water: { caustic: 0, glint: [1.0, 0.78, 0.5], amp: 0.8 },
+    uiShadow: 'rgba(70, 30, 10, .4)', bg: [0xd99a6c, 0x120c0a],
+  },
+  {
+    // 海邊的黃昏（使用者在 Gemini 生的圖）：粉紅雲慢慢飄、海面有波光，濕沙灘在最前面
+    id: 'beach', title: '海邊的黃昏', sub: '浪花・濕沙灘・粉紅雲',
+    geo: 'scenes/beach/scene.json', dir: 'scenes/beach', thumb: 'scenes/beach/thumb.webp',
+    layers: {
+      sky: { depth: 1.6 },
+      clouds: { depth: 1.0, drift: 1.4 },
+      sea: { ground: [775, 0.95, 1840, 0.12], water: true },
+      shore: { ground: [1103, 0.3, 1840, -0.04], front: true },
+    },
+    clock: { near: 0.25, tint: 0xffe2c8 },
+    water: { caustic: 0, glint: [1.0, 0.84, 0.62], amp: 0.9 },
+    uiShadow: 'rgba(80, 40, 30, .35)', bg: [0xe8b89a, 0x120d0c],
+  },
+  {
+    // 午後窗光（使用者在 Gemini 生的圖）：牆離螢幕 1.4 cm，時鐘浮在牆前 → 陽光把數字的影子投在牆上；樹影隨風晃
+    id: 'wall', title: '午後窗光', sub: '樹影・乾燥花・木地板',
+    geo: 'scenes/wall/scene.json', dir: 'scenes/wall', thumb: 'scenes/wall/thumb.webp',
+    layers: {
+      wall: { depth: 0.1 },
+      leaves: { depth: 0.1, sway: { ax: 330, ay: 1300, r: 900, amp: 5, f: 0.3, k: 0.02 } },
+      floor: { ground: [1616, 0.1, 1840, -0.04] },
+      vase: { depth: -0.03, front: true, sway: { ax: 790, ay: 1450, r: 600, amp: 3, f: 0.22, k: 0.01 } },
+    },
+    clock: { rect: [0.125, 0.16, 0.873, 0.48], rot: { y: -0.15, z: 0.02 }, near: 0.0, tint: 0x8c7b68,
+      glass: { transmission: 0.8, roughness: 0.22, thickness: 0.45 } },
+    clockShadow: { mask: 'sunmask.webp', wall: 'wall', light: [0.7, -0.45, -0.55], opacity: 0.3, color: 0x6b5a48, order: 1.5 },
+    ui: '#5a4a3b', uiShadow: 'rgba(255, 250, 240, .5)', bg: [0xe9e2d8, 0x141210],
+  },
+];
+
+const winOf = (w) => { const W = { x: w[0], y: w[1], w: w[2], h: w[3] }; W.cx = W.x + W.w / 2; W.cy = W.y + W.h / 2; return W; };
+
+// ------------------------------------------------------------------ 泳池小獵犬（原本那張：特別的地面透視＋三層雲）
+function poolSetup(geo) {
+  const [FW, FH] = geo.size, WIN = winOf(geo.window);
+  const REF = { w: 640, h: 1409, clock: [107, 195, 557, 630] };
+  const [PX, PY, PW, PH] = geo.photo;
+  const refToF = (u, v) => [PX + u / REF.w * PW, PY + v / REF.h * PH];
+  // 雲：三層的深度 = clouds × (1/sinθ 相對值)^cloudsPow（保留遠近順序，但差距壓小）
+  const DEPTH = { sky: 1.5, clouds: 0.66, cloudsPow: 0.5, cloudsMax: 1.2, trees: 0.12, house: 0, dog: -0.17, groundMin: -0.45 };
+  // 地面（水＋池邊）：池的遠端 = 0（房子腳下），狗腳那排 = 狗的深度，中間照透視 1/(v − 消失線)
+  const VH = geo.horizon, VP = geo.paw, VV = VH - 0.05 * WIN.h;
+  const tz = (v) => 1 / Math.max(v - VV, 1);
+  const groundDepth = (v) => v <= VH ? 0 : Math.max(DEPTH.groundMin, DEPTH.dog * (tz(v) - tz(VH)) / (tz(VP) - tz(VH)));
+  const dir = 'assets/';
+  const layers = [
+    { name: 'sky', ext: [-FW, -FH, 2 * FW, 2 * FH], depth: () => DEPTH.sky },
+    // 雲：依高度分三層（遠／中／近），各自照真實速度往右飄；越高的雲越近 → 視差越大（depthRel ∝ 1/sinθ）
+    ...geo.cloudBands.map((c) => ({ name: c.name, ext: [-FW, 0, 2 * FW, FH], depth: () => Math.min(DEPTH.cloudsMax, DEPTH.clouds * c.depthRel ** DEPTH.cloudsPow), drift: c.speed, period: geo.cloudPeriod })),
+    { name: 'trees', depth: () => DEPTH.trees },
+    { name: 'house', depth: () => DEPTH.house },
+    { name: 'water', depth: (u, v) => groundDepth(v), seg: [2, 260], water: true },
+    { name: 'deck', depth: (u, v) => groundDepth(v), seg: [2, 260] },
+    { name: 'dog', depth: () => DEPTH.dog, front: true },
+  ].map((L) => ({ url: dir + L.name + '.webp', ...L }));
+  const [cx0, cy0] = refToF(REF.clock[0], REF.clock[1]), [cx1, cy1] = refToF(REF.clock[2], REF.clock[3]);
+  const refF = (v) => PY + v / REF.h * PH;
+  return {
+    FW, FH, WIN, DEPTH, layers,
+    frameV: (v) => Math.max(v, VH + 1),
+    // 不穿幫：有邊的卡片（d = 視窗高為單位）
+    constraints: () => [
+      { d: DEPTH.sky, u0: -FW, u1: 2 * FW, v0: -FH, v1: 2 * FH },
+      { d: DEPTH.trees, u0: 0, u1: FW },
+      { d: DEPTH.dog, u0: PX + 4 },                                  // 狗的身體在照片左邊被切掉
+      { d: groundDepth(FH), u0: 0, u1: FW, v1: FH },                 // 地面最近那排：左右、下緣
+      { d: groundDepth((VH + FH) / 2), u0: 0, u1: FW },
+    ],
+    clock: { rect: [cx0, cy0, cx1, cy1], rot: { y: -0.5, z: 0.045 }, near: -0.08 },
+    ui: { lock: refF(141), date: refF(186), lunar: refF(222) },
+    water: { horizon: VH, vanish: VV, cx: WIN.cx },
+    bg: [0x2f86d6, 0x0c1522],
+  };
+}
+
+// ------------------------------------------------------------------ 一般桌布（tools/build_scene.py 產生 scene.json）
+// cfg.layers[name] = { depth: 數字 | { ground: [v0, d0, v1, d1] }（F px 的兩排 + 深度，中間照透視）,
+//                      front, drift（F px／秒）, bob: { x, y, f }（F px、Hz）, water }
+function genericSetup(geo, cfg) {
+  const [FW, FH] = geo.size, WIN = winOf(geo.window);
+  const DEPTH = {};
+  const vv = geo.vanish ?? (geo.horizon ?? FH * 0.5) - 0.05 * WIN.h;
+  const tz = (v) => 1 / Math.max(v - vv, 1);
+  const layers = geo.layers.map((gl) => {
+    const c = cfg.layers[gl.name] || {};
+    const L = { name: gl.name, url: `${cfg.dir}/${gl.name}.webp`, ext: gl.ext, edges: gl.edges || '', front: !!c.front,
+      drift: c.drift, period: gl.period, bob: c.bob, water: !!c.water, sway: c.sway };
+    if (gl.grid) {
+      // 深度格子（build 腳本算好的，例如巷子的走廊透視）：雙線性內插 × scale
+      const { nx, ny, d } = gl.grid;
+      DEPTH[gl.name + 'Scale'] = c.scale ?? 1;
+      L.depth = (u, v) => {
+        const fx = Math.min(Math.max(u / FW, 0), 1) * nx, fy = Math.min(Math.max(v / FH, 0), 1) * ny;
+        const i = Math.min(Math.floor(fx), nx - 1), j = Math.min(Math.floor(fy), ny - 1), a = fx - i, b = fy - j;
+        const z = (d[j][i] * (1 - a) + d[j][i + 1] * a) * (1 - b) + (d[j + 1][i] * (1 - a) + d[j + 1][i + 1] * a) * b;
+        return z * DEPTH[gl.name + 'Scale'];
+      };
+      L.seg = [nx * 2, ny * 2];
+    } else if (c.ground) {
+      const [v0, d0, v1, d1] = c.ground;
+      DEPTH[gl.name + '0'] = d0; DEPTH[gl.name + '1'] = d1;
+      L.depth = (u, v) => {
+        const a = DEPTH[gl.name + '0'], b = DEPTH[gl.name + '1'];
+        if (v <= v0) return a;
+        return a + (b - a) * (tz(v) - tz(v0)) / (tz(v1) - tz(v0));
+      };
+      L.seg = [2, 200];
+    } else {
+      DEPTH[gl.name] = c.depth ?? gl.depth ?? 0;
+      L.depth = () => DEPTH[gl.name];
+    }
+    return L;
+  });
+  const fr = (f) => WIN.y + f * WIN.h;
+  const cr = cfg.clock?.rect || CLOCK;
+  return {
+    id: cfg.id, FW, FH, WIN, DEPTH, layers,
+    frameV: (v) => v,
+    constraints: () => {
+      const out = [];
+      for (const L of layers) {
+        if (!L.edges) continue;
+        const [x0, y0, x1, y1] = L.ext || [0, 0, FW, FH];
+        const c = {};
+        if (L.edges.includes('l')) c.u0 = x0;
+        if (L.edges.includes('r')) c.u1 = x1;
+        if (L.edges.includes('t')) c.v0 = y0;
+        if (L.edges.includes('b')) c.v1 = y1;
+        // 地面／格子：最近那排（下緣）跟中間各算一次；左右邊用該邊的深度
+        if (L.seg) {
+          if (c.u0 != null) out.push({ d: L.depth(x0 + 1, y1 - 1), u0: c.u0 }, { d: L.depth(x0 + 1, (y0 + y1) / 2), u0: c.u0 });
+          if (c.u1 != null) out.push({ d: L.depth(x1 - 1, y1 - 1), u1: c.u1 }, { d: L.depth(x1 - 1, (y0 + y1) / 2), u1: c.u1 });
+          if (c.v1 != null) out.push({ d: L.depth((x0 + x1) / 2, y1 - 1), v1: c.v1 });
+          if (c.v0 != null) out.push({ d: L.depth((x0 + x1) / 2, y0 + 1), v0: c.v0 });
+        } else out.push({ d: L.depth(0, 0), ...c });
+      }
+      return out;
+    },
+    clock: { rect: [WIN.x + cr[0] * WIN.w, fr(cr[1]), WIN.x + cr[2] * WIN.w, fr(cr[3])],
+      rot: cfg.clock?.rot || { y: -0.5, z: 0.045 }, near: cfg.clock?.near ?? -0.08, tint: cfg.clock?.tint, ramp: cfg.clock?.ramp, glass: cfg.clock?.glass },
+    ui: { lock: fr(UI.lock), date: fr(UI.date), lunar: fr(UI.lunar) },
+    uiShadow: cfg.uiShadow, uiColor: cfg.ui,
+    water: geo.horizon != null ? { horizon: geo.horizon, vanish: vv, cx: WIN.cx, ...(cfg.water || {}) } : null,
+    bg: cfg.bg || [0x2f86d6, 0x0c1522],
+    petals: cfg.petals,
+    clockShadow: cfg.clockShadow && { ...cfg.clockShadow, mask: `${cfg.dir}/${cfg.clockShadow.mask}`, ext: cfg.clockShadow.ext || [0, 0, FW, FH] },
+  };
+}
+
+export function setupScene(cfg, geo) {
+  return cfg.setup ? cfg.setup(geo, cfg) : genericSetup(geo, cfg);
+}

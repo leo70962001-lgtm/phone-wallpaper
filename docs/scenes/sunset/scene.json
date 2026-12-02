@@ -1,0 +1,49 @@
+{
+ "size": [
+  1024,
+  1840
+ ],
+ "window": [
+  90,
+  27,
+  824,
+  1786
+ ],
+ "horizon": 1065,
+ "layers": [
+  {
+   "name": "sky",
+   "ext": [
+    -512,
+    -920,
+    1536,
+    1840
+   ]
+  },
+  {
+   "name": "skyline",
+   "edges": "lr"
+  },
+  {
+   "name": "bridge",
+   "edges": "r"
+  },
+  {
+   "name": "water",
+   "edges": "lrb"
+  },
+  {
+   "name": "embank",
+   "edges": "lrb"
+  },
+  {
+   "name": "people",
+   "edges": ""
+  },
+  {
+   "name": "branch",
+   "edges": "tr"
+  }
+ ],
+ "peopleFoot": 1525
+}
