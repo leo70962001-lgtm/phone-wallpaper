@@ -21,7 +21,12 @@ const [PX, PY, PW, PH] = geo.photo;
 const refToF = (u, v) => [PX + u / REF.w * PW, PY + v / REF.h * PH];
 
 // 深度：視窗高度為單位（手機上 1 ≈ 13 cm），正 = 玻璃後面。軸心 = 房子
-const DEPTH = { sky: 3.2, clouds: 1.7, trees: 0.12, house: 0, dog: -0.17, groundMin: -0.45 };
+const DEPTH = { sky: 2.2, clouds: 1.1, cloudsMax: 2.0, trees: 0.12, house: 0, dog: -0.17, groundMin: -0.45 };
+// 晃動幅度（2026-12-02 依參考影片調）：頭／手機偏 5 cm 時，遠景相對主體滑動 ——
+//   iOS 26 Spatial Scenes ≈ 3 %、Fire Phone Dynamic Perspective ≈ 15–25 %、Doui Lab のぞいて ≈ 30 % 畫面寬；
+//   舊版直接用臉的位置 → 雲 32–49 %，時鐘看成 9° 以上的斜角，太暈。
+// 現在：臉的位移 × gain，再柔性夾在 ±capX／±capY 公尺 → 雲約 10–14 %、狗約 1 %、時鐘最多約 6°。
+const MOTION = { gain: 0.36, capX: 0.035, capY: 0.03, idle: 0.008 };
 const CLOCK_NEAR = -0.08;                    // 時鐘最前面那一點：在玻璃前一點，但在狗後面
 // 地面（水＋池邊）：池的遠端 = 0（房子腳下），狗腳那排 = 狗的深度，中間照透視 1/(v − 消失線)
 const VH = geo.horizon, VP = geo.paw, VV = VH - 0.05 * WIN.h;
@@ -54,7 +59,7 @@ const tex = (name) => new Promise((res, rej) => loader.load(`assets/${name}.webp
 const LAYERS = [
   { name: 'sky', ext: [-FW, -FH, 2 * FW, 2 * FH], depth: () => DEPTH.sky },
   // 雲：依高度分三層（遠／中／近），各自照真實速度往右飄；越高的雲越近 → 視差越大（depthRel ∝ 1/sinθ）
-  ...geo.cloudBands.map((c) => ({ name: c.name, ext: [-FW, 0, 2 * FW, FH], depth: () => Math.min(3.0, DEPTH.clouds * c.depthRel), drift: c.speed })),
+  ...geo.cloudBands.map((c) => ({ name: c.name, ext: [-FW, 0, 2 * FW, FH], depth: () => Math.min(DEPTH.cloudsMax, DEPTH.clouds * c.depthRel), drift: c.speed })),
   { name: 'trees', depth: () => DEPTH.trees },
   { name: 'house', depth: () => DEPTH.house },
   { name: 'water', depth: (u, v) => groundDepth(v), seg: [2, 260], water: true },
@@ -262,15 +267,25 @@ const LDAY = ['初一', '初二', '初三', '初四', '初五', '初六', '初�
 const fmtLunar = new Intl.DateTimeFormat('zh-TW-u-ca-chinese', { month: 'long', day: 'numeric' });
 const fmtWeek = new Intl.DateTimeFormat('zh-TW', { weekday: 'long' });
 let lastMin = -1, frozenTime = null;
+// 農曆：Chrome 給「十月」+「22」；iPhone Safari 的 day 不一定是阿拉伯數字（之前只顯示「十月」）→ 兩種都接
+const fmtLunarDay = new Intl.DateTimeFormat('zh-TW-u-ca-chinese', { day: 'numeric' });
+const fmtLunarMon = new Intl.DateTimeFormat('zh-TW-u-ca-chinese', { month: 'long' });
+function lunarText(d) {
+  let mon = '', dayRaw = '';
+  try { const p = fmtLunar.formatToParts(d); mon = p.find((x) => x.type === 'month')?.value || ''; dayRaw = p.find((x) => x.type === 'day')?.value || ''; } catch (e) { /* ignore */ }
+  if (!mon) mon = fmtLunarMon.format(d);
+  if (!dayRaw) dayRaw = fmtLunarDay.format(d);
+  const n = parseInt(String(dayRaw).replace(/[^0-9]/g, ''), 10);
+  if (n >= 1 && n <= 30) return mon + LDAY[n - 1];
+  const cn = String(dayRaw).match(/[初十廿卅一二三四五六七八九]+/);
+  return mon + (cn ? cn[0] : '');
+}
 function tickDate() {
   const d = new Date();
   if (d.getMinutes() === lastMin) return;
   lastMin = d.getMinutes();
   $('date').textContent = `${d.getMonth() + 1}月${d.getDate()}日 ${fmtWeek.format(d)}`;
-  const p = fmtLunar.formatToParts(d);
-  const mon = p.find((x) => x.type === 'month')?.value || '';
-  const day = +(p.find((x) => x.type === 'day')?.value || 1);
-  $('lunar').textContent = mon + (LDAY[day - 1] || '');
+  $('lunar').textContent = lunarText(d);
   if (view.w && !frozenTime) clock.setText(timeText(d));
 }
 
@@ -380,21 +395,22 @@ function frame() {
   const b0 = eyeBounds(z0);
   if (override) { ({ x: tx, y: ty, z: tzv } = override); mode = 'test'; }
   else if (tracker.running && tracker.eye && now - tracker.seen < 1500) {
-    tx = tracker.eye.x; ty = tracker.eye.y; tzv = Math.max(0.15, tracker.eye.z); mode = 'face';
+    tx = tracker.eye.x * MOTION.gain; ty = tracker.eye.y * MOTION.gain; tzv = Math.max(0.15, tracker.eye.z); mode = 'face';
   } else if (drag.active || now - drag.last < 1500) {
-    tx = drag.x; ty = drag.y; mode = 'drag';
+    tx = drag.x * MOTION.gain; ty = drag.y * MOTION.gain; mode = 'drag';
   } else if (mouse.on) {
-    // 游標在畫面邊緣 = 眼睛偏 6 cm（左右）／5 cm（上下），中間 = 正中
-    tx = mouse.x * 0.06; ty = mouse.y * 0.05; mode = 'mouse';
+    // 游標在畫面邊緣 = 晃到上限，中間 = 正中
+    tx = mouse.x * MOTION.capX; ty = mouse.y * MOTION.capY; mode = 'mouse';
   } else if (now - gyro.last < 2500) {
-    tx = gyro.x; ty = gyro.y; mode = 'gyro';
+    tx = gyro.x * MOTION.gain; ty = gyro.y * MOTION.gain; mode = 'gyro';
   } else {
     // 放著不動：慢慢晃；放開拖曳後先彈回
     drag.x *= Math.exp(-dt * 2.5); drag.y *= Math.exp(-dt * 2.5);
     // 放著不動：在正中附近慢慢晃 ±2 cm（像手拿著手機的微動）
-    const A = Math.min(0.02, 0.6 * Math.min(-b0.xlo, b0.xhi, -b0.ylo, b0.yhi));
-    tx = drag.x + A * Math.sin(t * 0.42); ty = drag.y + A * 0.6 * Math.sin(t * 0.61 + 1.1); mode = 'idle';
+    const A = Math.min(MOTION.idle, 0.6 * Math.min(-b0.xlo, b0.xhi, -b0.ylo, b0.yhi));
+    tx = drag.x * MOTION.gain + A * Math.sin(t * 0.42); ty = drag.y * MOTION.gain + A * 0.6 * Math.sin(t * 0.61 + 1.1); mode = 'idle';
   }
+  if (!override && !split) { tx = softRange(tx, -MOTION.capX, MOTION.capX); ty = softRange(ty, -MOTION.capY, MOTION.capY); }
   if (!split) {
     const b = eyeBounds(tzv);
     tx = softRange(tx, b.xlo, b.xhi); ty = softRange(ty, b.ylo, b.yhi);
