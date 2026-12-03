@@ -31,6 +31,8 @@ export const SCENES = [
       cat: { depth: -0.045, front: true },
       curtain: { depth: -0.1, front: true, sway: { ax: 100, ay: 0, r: 1500, amp: 5, f: 0.11, k: 0.004, byY: true } },
     },
+    // 窗台上的東西往前一點（窗框＝螢幕玻璃不動）
+    zmap: [[-0.1, -0.16], [0, 0], [2, 2]],
     // 兩行錯開（13 左上、46 右下），貓頭從「4」的下緣探進來；圓體
     clock: { rect: [0.2, 0.17, 0.86, 0.6], rot: { x: -0.1, y: -0.16 }, near: 0.12, font: 'ref', layout: { mode: 'stack', stagger: 0.45, gap: -0.04 },
       tint: 0xfff0dc, env: 'studio' },
@@ -47,6 +49,8 @@ export const SCENES = [
       wires: { front: true },
       dog: { depth: -0.02, front: true },
     },
+    // 柴犬（跟牠趴著的那段路）往玻璃前面拉，路往後退得快一點；電線、時鐘、天空不動
+    zmap: [[-0.05, -0.2], [0, -0.13], [0.1, 0.05], [0.3, 0.3], [1.6, 1.6]],
     // 一行細長字、大小一致，整塊稍微斜；電線桿跟電線從數字前面穿過（像華為的塔）
     clock: { rect: [0.1, 0.14, 0.9, 0.46], rot: { x: -0.06, y: -0.2, z: 0.01 }, ramp: [1, 1], near: 0.3, font: 'ref',
       tint: 0xe6f1ff, env: 'studio' },
@@ -80,6 +84,8 @@ export const SCENES = [
       ground: { lin: [0, 0.6, 2032, 0.03] },
       rider: { depth: -0.03, front: true },
     },
+    // 女孩＋單車往玻璃前面（−0.2，像小獵犬），輪子壓的那段路跟著往前；遠的馬路往後（0.6 → 0.85）
+    zmap: [[-0.05, -0.2], [-0.03, -0.19], [0.04, -0.12], [0.3, 0.35], [0.6, 0.85]],
     // 「要有空間感的角度」：不再一個字一個字往下錯開，改成整個時鐘在 3D 裡轉（左邊往後、右邊往前、往後仰）→ 每個字自己的上下緣
     // 都順著使用者畫的兩條 pass line（上緣 (0.106,0.110)→(1.0,0.211)、下緣 (0.075,0.349)→(1.043,0.491)），筆畫保持直立（跟原圖一樣）。
     // 擬合字框四個角＋筆畫要直（使用者畫的旋轉箭頭：字不要斜）：RMS 3.1 px（504 寬），不翻滾（z = 0），
@@ -103,6 +109,8 @@ export const SCENES = [
       legs: { depth: 0.05 },
       girl: { depth: 0.05, front: true },
     },
+    // 女孩（跟她腳下的草、影子）往玻璃前面；白柵欄、中段的草往後拉開；樹（最遠）幾乎不動（它的補邊不夠再遠）
+    zmap: [[0, -0.1], [0.05, -0.07], [0.12, 0.2], [0.2, 0.35], [0.5, 0.65], [0.9, 0.95], [1.2, 1.2]],
     // 「也調整」：跟單車一樣改成整個時鐘在 3D 裡轉（往後仰 0.175、左後右前 −0.495、不翻滾）→ 每個字的四個角順著使用者畫的線
     // （「13」0.19／0.20、「46」0.18／0.17），筆畫直立（±0.014），字的大小、位置維持原圖（band RMS 6.4 px／504 寬）
     clock: { rect: [0.04, 0.1996, 0.9503, 0.8426], rot: { x: 0.175, y: -0.495, z: 0 }, ramp: [1, 1],
@@ -141,6 +149,8 @@ export const SCENES = [
       floor: { ground: [1616, 0.1, 1840, -0.04] },
       vase: { depth: -0.03, front: true, sway: { ax: 790, ay: 1450, r: 600, amp: 3, f: 0.22, k: 0.01 } },
     },
+    // 整個房間前後拉開 2.5 倍、往前挪 0.06：牆 1.4 → 2.6 cm、花瓶跟時鐘到玻璃前面（之前全部只差 2 % 畫面寬，像一張平的照片）
+    zmap: [[-0.1, -0.31], [0.2, 0.44]],
     // 使用者畫的：兩行大字像房間裡的物件，下面那行站在地板上（牆前 0.07 → 地板那排在螢幕 0.917），乾燥花蓋住右下；
     // 琥珀色煙燻玻璃（淺色牆上白玻璃看不清：「數字明顯些」），影子落在陽光照到的牆上
     clock: { rect: [0.24, 0.25, 0.76, 0.917], rot: { x: -0.03, y: -0.08 }, near: 0.0, font: 'ref', layout: { mode: 'stack', stagger: 0.12, gap: -0.02 }, tint: 0xf5e6cf, env: 'studio' },
@@ -150,6 +160,20 @@ export const SCENES = [
     ui: '#5a4a3b', uiShadow: 'rgba(255, 250, 240, .5)', bg: [0xe9e2d8, 0x141210],
   },
 ];
+
+// 深度重新對應（2026-12-03 使用者：「分層也不是很明顯」）：zmap = 單調的折線 [[原深度, 新深度], …]（兩端照最後一段延伸），
+// 套在每一層＋時鐘上。單調 → 前後順序、碰在一起的地方（輪子壓在馬路、腳踩草地、花瓶站在地板）一樣碰在一起，
+// 只是把前後拉開：主體往玻璃前面（跟眼睛反方向動）、主體後面那一圈往後（跟眼睛同方向動）→ 交界的相對位移變大。
+function zmapFn(knots) {
+  if (!knots || knots.length < 2) return (d) => d;
+  const k = knots.slice().sort((a, b) => a[0] - b[0]);
+  return (d) => {
+    let i = 0;
+    while (i < k.length - 2 && d > k[i + 1][0]) i++;
+    const [x0, y0] = k[i], [x1, y1] = k[i + 1];
+    return y0 + (y1 - y0) * (d - x0) / (x1 - x0);
+  };
+}
 
 const winOf = (w) => { const W = { x: w[0], y: w[1], w: w[2], h: w[3] }; W.cx = W.x + W.w / 2; W.cy = W.y + W.h / 2; return W; };
 
@@ -205,6 +229,7 @@ function poolSetup(geo) {
 function genericSetup(geo, cfg) {
   const [FW, FH] = geo.size, WIN = winOf(geo.window);
   const DEPTH = {};
+  const Z = zmapFn(typeof location !== 'undefined' && /[?&]zmap=0/.test(location.search) ? null : cfg.zmap);   // ?zmap=0：看改之前的深度（比較用）
   const vv = geo.vanish ?? (geo.horizon ?? FH * 0.5) - 0.05 * WIN.h;
   const tz = (v) => 1 / Math.max(v - vv, 1);
   const layers = geo.layers.map((gl) => {
@@ -242,6 +267,7 @@ function genericSetup(geo, cfg) {
       DEPTH[gl.name] = c.depth ?? gl.depth ?? 0;
       L.depth = () => DEPTH[gl.name];
     }
+    if (cfg.zmap) { const raw = L.depth; L.depth = (u, v) => Z(raw(u, v)); }
     return L;
   });
   const fr = (f) => WIN.y + f * WIN.h;
@@ -270,13 +296,18 @@ function genericSetup(geo, cfg) {
       return out;
     },
     clock: { rect: [WIN.x + cr[0] * WIN.w, fr(cr[1]), WIN.x + cr[2] * WIN.w, fr(cr[3])],
-      rot: cfg.clock?.rot || { y: -0.5, z: 0.045 }, near: cfg.clock?.near ?? -0.08, tint: cfg.clock?.tint, ramp: cfg.clock?.ramp, glass: { ...GLASS_REF, ...(cfg.clock?.glass || {}) }, shape: cfg.clock?.shape, env: cfg.clock?.env || 'sky', font: cfg.clock?.font, layout: cfg.clock?.layout, grad: cfg.clock?.grad },
+      rot: cfg.clock?.rot || { y: -0.5, z: 0.045 }, near: Z(cfg.clock?.near ?? -0.08), tint: cfg.clock?.tint, ramp: cfg.clock?.ramp, glass: { ...GLASS_REF, ...(cfg.clock?.glass || {}) }, shape: cfg.clock?.shape, env: cfg.clock?.env || 'sky', font: cfg.clock?.font, layout: cfg.clock?.layout, grad: cfg.clock?.grad },
     ui: { lock: fr(UI.lock), date: fr(UI.date), lunar: fr(UI.lunar) },
     uiShadow: cfg.uiShadow, uiColor: cfg.ui,
     water: geo.horizon != null ? { horizon: geo.horizon, vanish: vv, cx: WIN.cx, ...(cfg.water || {}) } : null,
     bg: cfg.bg || [0x2f86d6, 0x0c1522],
     petals: cfg.petals, sunByTime: cfg.sunByTime,
-    clockShadow: cfg.clockShadow && { ...cfg.clockShadow, mask: `${cfg.dir}/${cfg.clockShadow.mask}`, ext: cfg.clockShadow.ext || [0, 0, FW, FH] },
+    // 影子：牆拉遠了，時鐘到牆的距離變大 → 光線的斜度照比例收（lateral），影子落在原本設計的位置
+    clockShadow: cfg.clockShadow && (() => {
+      const n0 = cfg.clock?.near ?? -0.08, w0 = DEPTH[cfg.clockShadow.wall];
+      return { ...cfg.clockShadow, mask: `${cfg.dir}/${cfg.clockShadow.mask}`, ext: cfg.clockShadow.ext || [0, 0, FW, FH],
+        wallDepth: Z(w0), lateral: Z(1) !== 1 || Z(0) !== 0 ? (w0 - n0) / (Z(w0) - Z(n0)) : 1 };
+    })(),
   };
 }
 

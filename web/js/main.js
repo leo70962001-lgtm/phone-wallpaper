@@ -41,7 +41,12 @@ if (matchMedia('(prefers-reduced-motion: reduce)').matches) { MOTION.gainX *= 0.
 // ---------------------------------------------------------------- renderer / scene
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, alpha: false, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: /[?&]snap\b/.test(location.search) });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// 解析度：最多 2 倍；手機一直掉格就自動降一級（adaptDpr）。
+// 玻璃時鐘後面的折射用半解析度畫：霧面玻璃本來就是糊的，看不出差別，但這一輪是每格最貴的（2026-12-03「有點卡」）
+const DPR_MAX = Math.min(devicePixelRatio, 2);
+let dpr = DPR_MAX;
+renderer.setPixelRatio(dpr);
+renderer.transmissionResolutionScale = 0.5;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping;
 const scene = new THREE.Scene();
@@ -57,8 +62,10 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 const loader = new THREE.TextureLoader();
 const tex = (url) => new Promise((res, rej) => loader.load(vurl(url), (t) => {
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  res(t);
+  t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());   // 照片幾乎正對著看，16 倍只是浪費頻寬
+  // 先在背景解碼 WebP（img.decode），換桌布時畫面那條執行緒比較不會頓一下
+  const d = t.image && t.image.decode ? t.image.decode().catch(() => {}) : Promise.resolve();
+  d.then(() => res(t));
 }, undefined, rej));
 
 const font = await loadClockFont();
@@ -69,7 +76,7 @@ const CLOCK_MAT0 = { att: clock.mat.attenuationColor.clone(), ramp: clock.ramp.s
     dispersion: clock.mat.dispersion, iridescence: clock.mat.iridescence, envMapIntensity: clock.mat.envMapIntensity } };
 
 // ---------------------------------------------------------------- 目前的桌布
-let S = null, LAYERS = [], water = null, petals = null, cshadow = null, envTex = null, studioTex = null, sceneIdx = 0;
+let S = null, LAYERS = [], water = null, petals = null, cshadow = null, envRT = null, studioRT = null, sceneIdx = 0;
 let glassBase = null, glassUser = {};
 
 // 攝影棚環境（equirect canvas → PMREM）：天空色的亮頂、四條直立的柔光燈條、地平線以下深灰地板
@@ -92,8 +99,8 @@ function makeStudioEnv(sky) {
   g.filter = 'none';
   const t = new THREE.CanvasTexture(c);
   t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
-  const env = pmrem.fromEquirectangular(t).texture; t.dispose();
-  return env;
+  const env = pmrem.fromEquirectangular(t); t.dispose();
+  return env;                                        // render target（換桌布時整個 dispose）
 }
 
 async function buildScene(idx) {
@@ -109,7 +116,7 @@ async function buildScene(idx) {
   }
   if (petals) { petals.dispose(); petals = null; }
   if (cshadow) { cshadow.dispose(); cshadow = null; }
-  envTex?.dispose();
+  envRT?.dispose();
   S = s; LAYERS = s.layers; water = null; sceneIdx = idx;
   for (const [i, L] of LAYERS.entries()) {
     // 「拆圖的部分想辦法補圖」：拆開圖層時卡片的邊會露出來 → 背景卡片在碰到畫面邊的那幾邊往外延伸，
@@ -219,13 +226,13 @@ float swEnv(float p) { return p < .35 ? 1. - pow(1. - p / .35, 2.) : pow(1. - (p
   }
   // 玻璃的環境反射：天空那張
   const envSrc = texs[0].clone(); envSrc.mapping = THREE.EquirectangularReflectionMapping; envSrc.needsUpdate = true;
-  envTex = pmrem.fromEquirectangular(envSrc).texture; envSrc.dispose();
-  scene.environment = envTex;
+  envRT = pmrem.fromEquirectangular(envSrc); envSrc.dispose();
+  scene.environment = envRT.texture;
   // 時鐘玻璃自己的反射環境：攝影棚那種（上面亮、幾條柔光燈條、下面暗地板）。
   // 倒角跟側面就會有暗邊＋亮邊 → 在白牆、白雲上也看得出是玻璃（場景本身的亮貼圖反射不出對比）
-  studioTex?.dispose();
-  studioTex = makeStudioEnv(new THREE.Color(S.bg[0]));
-  clock.mat.envMap = studioTex;
+  studioRT?.dispose();
+  studioRT = makeStudioEnv(new THREE.Color(S.bg[0]));
+  clock.mat.envMap = studioRT.texture;
   BG0.set(S.bg[0]); BG1.set(S.bg[1]);
   clock.mat.attenuationColor.copy(S.clock.tint == null ? CLOCK_MAT0.att : Array.isArray(S.clock.tint) ? new THREE.Color().setRGB(...S.clock.tint) : new THREE.Color(S.clock.tint));
   // 玻璃：小獵犬＝原本的乳白磨砂玻璃；其他張＝清玻璃（scenes.js 的 GLASS_CLEAR），邊緣靠攝影棚環境的明暗線
@@ -321,7 +328,7 @@ function placeLayers() {
     f.needsUpdate = true;
   }
   if (petals) petals.place(view, S, spread);
-  if (cshadow) cshadow.place(view, S, S.DEPTH[S.clockShadow.wall] * view.Href * spread);
+  if (cshadow) cshadow.place(view, S, (S.clockShadow.wallDepth ?? S.DEPTH[S.clockShadow.wall]) * view.Href * spread);
   placeClockDepth();
 }
 
@@ -496,7 +503,7 @@ let switching = false;
 async function switchScene(idx, dir = 1) {
   idx = (idx + SCENES.length) % SCENES.length;
   if (switching || (idx === sceneIdx && S)) return;
-  switching = true;
+  switching = true; perf.skipUntil = performance.now() + 1800;
   canvas.style.setProperty('--dx', (dir * -6) + '%');
   canvas.classList.add('out');
   await new Promise((r) => setTimeout(r, 260));
@@ -574,7 +581,7 @@ function applyGlass(refit = true) {
   const g = { ...glassBase, ...glassUser };
   const { depth, bevel, tint, env, ...mat } = g;
   Object.assign(clock.mat, mat);
-  clock.mat.envMap = env === 'studio' ? studioTex : null;        // null = 反射場景的天空（參考圖那樣）
+  clock.mat.envMap = env === 'studio' ? studioRT.texture : null;        // null = 反射場景的天空（參考圖那樣）
   clock.mat.attenuationColor.set(tint || glassBase.tint);
   clock.mat.needsUpdate = true;
   clock.setShape({ depth, bevel });
@@ -733,10 +740,26 @@ function animate(t) {
   if (cshadow) cshadow.update();
 }
 let override = null, mode = 'idle', t = 0;
+// 自動畫質：每 2 秒看一次格與格的間隔，中位數超過 20 ms（不到 50 fps）→ 解析度降一級（2 → 1.65 → 1.3），不會再升回去。
+// 換桌布後 1.8 秒內不算（貼圖上傳那幾格本來就慢）；有一格超過 120 ms（分頁在背景被節流）整段重算；
+// 幾乎每格都剛好 33 ms（省電模式鎖 30 fps）不算掉格。
+const perf = { dts: [], last: 0, skipUntil: 0, steps: [] };
+function adaptDpr(now) {
+  const d = now - perf.last; perf.last = now;
+  if (document.hidden || switching || now < perf.skipUntil || d > 120) { perf.dts.length = 0; return; }
+  perf.dts.push(d);
+  if (perf.dts.length < 120) return;
+  const med = perf.dts.sort((a, b) => a - b)[60], capped = perf.dts.filter((x) => x > 31 && x < 35.5).length > 84;
+  perf.dts.length = 0;
+  if (med > 20 && !capped && dpr > 1.31) {
+    dpr = Math.max(1.3, +(dpr - 0.35).toFixed(2)); renderer.setPixelRatio(dpr);
+    perf.steps.push(Math.round(med * 10) / 10 + 'ms→' + dpr); perf.skipUntil = now + 1000;
+  }
+}
 function frame() {
   clk.update(); const dt = Math.min(clk.getDelta(), 0.1); t += dt;
   const now = performance.now();
-  tracker.tick(now);
+  adaptDpr(now);
   animate(t);
   // 拆開動畫
   const target = split ? 2.6 : 1;
@@ -810,11 +833,11 @@ if (/[?&]fakecam\b/.test(location.search)) (await import('./_fakecam.js')).insta
 
 // ---------------------------------------------------------------- test hooks
 window.__wall = {
-  view, eye, clock, camera, tracker, eyeBounds, refit: () => fitClock(),
+  view, eye, clock, camera, tracker, eyeBounds, renderer, scene3: scene, refit: () => fitClock(),
   get S() { return S; }, get LAYERS() { return LAYERS; }, get water() { return water; }, get petals() { return petals; },
   DEPTH: S.DEPTH, MOTION, relayout: () => { placeLayers(); fitClock(); },
   get scenes() { return SCENES.map((c) => c.id); }, sunAt: (h) => { sunTest = h; applySun(); return sunAt(h ?? 12); }, addPhoto, scene: (id) => { const i = SCENES.findIndex((c) => c.id === id); return i < 0 ? null : (switching = false, buildScene(i).then(markPicker)); },
-  state: () => ({ camState, mode, faceEye: tracker.eye, spread, scene: SCENES[sceneIdx].id }),
+  state: () => ({ camState, mode, faceEye: tracker.eye, spread, scene: SCENES[sceneIdx].id, dpr, dprSteps: perf.steps, face: { mode: tracker.mode, delegate: tracker.delegate, ...tracker.stats } }),
   advance: (sec) => { t += sec; animate(t); return t; },
   // 測試：眼睛直接跳過去（一樣套用不穿幫的範圍），回傳實際用的位置
   setEye: (x, y, z) => {

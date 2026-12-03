@@ -31,13 +31,21 @@ L = {}
 
 cut = cv2.imread(f'work/scenes/{SID}/cut/clean.png', cv2.IMREAD_UNCHANGED)[:, :, 3]
 pa = f32(cut) / 255; pa[pa < 0.03] = 0
+# 2026-12-03：半透明的邊（輪框裡、髮絲、鞋邊）BiRefNet 的 alpha 帶進了背景（斑馬線的白、草的綠）→ 分層拉開後人一動就拖著一塊鬼影。
+# 有乾淨的背景板（noperson）：跟背景幾乎一樣的地方 alpha 降下來（差 < 10 → 0，> 35 → 原值），剩下的顏色把背景扣掉（unpremultiply）
+_dif = cv2.GaussianBlur(np.abs(f32(P['clean']) - f32(P['noperson'])).max(2), (0, 0), 1.2)
+_soft = pa < 0.92
+pa = np.where(_soft, pa * np.clip((_dif - 10) / 25, 0, 1), pa); pa[pa < 0.03] = 0
+_fg = unpremultiply(P['clean'], P['noperson'], pa)
+_w = np.clip((pa - 0.15) / 0.25, 0, 1)[..., None]               # 很淡的地方 unpremultiply 不穩 → 慢慢換回原色
+CLEAN_FG = _fg * _w + f32(P['clean']) * (1 - _w)
 # 人的影子（clean 比 noperson 暗的地方，在人的腳附近）也烤進前景
 lc = cv2.GaussianBlur(f32(P['clean']).mean(2), (0, 0), 3); ln = cv2.GaussianBlur(f32(P['noperson']).mean(2), (0, 0), 3)
 ys_, xs_ = np.nonzero(pa > 0.5)
 near = np.zeros((H, W), bool); near[max(0, ys_.max() - int(H * 0.25)):min(H, ys_.max() + int(H * 0.08)), max(0, xs_.min() - 60):min(W, xs_.max() + 160)] = True
 sh = np.clip(1 - lc / np.maximum(ln, 1), 0, 0.7) * near * (pa < 0.5); sh[sh < 0.08] = 0
 sh = cv2.GaussianBlur(sh, (0, 0), 2)
-prgb = np.where(pa[..., None] >= sh[..., None], f32(P['clean']), np.array([18, 22, 18], np.float32))
+prgb = np.where(pa[..., None] >= sh[..., None], CLEAN_FG, np.array([18, 22, 18], np.float32))
 pall = np.maximum(pa, sh)
 if SID == 'bike':
     L['rider'] = save_layer(SID, 'rider', prgb, pall, OUT)
@@ -98,5 +106,11 @@ sheet([L[n] for n in order], order, f'work/scenes/{SID}/_sheet.jpg')
 m = 0.025
 geo = {'size': [W, H], 'window': [W * m, H * m, W * (1 - 2 * m), H * (1 - 2 * m)], 'horizon': horizon, 'layers': layers,
        'person': [int(xs_.min()), int(ys_.min()), int(xs_.max()), int(ys_.max())]}
-json.dump(geo, open(f'web/scenes/{SID}/scene.json', 'w'), indent=1)
+# 之前 tools/relief.py 加上的深度格子（grid）留著，不要被重建洗掉
+_old = f'web/scenes/{SID}/scene.json'
+if os.path.exists(_old):
+    _g = {l['name']: l for l in json.load(open(_old)).get('layers', [])}
+    for l in geo['layers']:
+        if 'grid' in _g.get(l['name'], {}): l['grid'] = _g[l['name']]['grid']
+json.dump(geo, open(f'web/scenes/{SID}/scene.json', 'w'))          # 一行（跟 tools/relief.py 一樣，檔案小）
 print('ok', W, H)

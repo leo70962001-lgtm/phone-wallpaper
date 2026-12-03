@@ -39,7 +39,8 @@ export function makeClockShadow(scene, clock, sunTex, opts) {
   const P = new THREE.Matrix4(), M = new THREE.Matrix4();
   let zw = 0, built = '';
   const proj = () => {
-    const lx = light.x / light.z, ly = light.y / light.z;
+    // lateral：牆被拉遠（scenes.js 的 zmap）時把光的斜度照比例收 → 影子還是落在原本設計的地方
+    const q = opts.lateral ?? 1, lx = q * light.x / light.z, ly = q * light.y / light.z;
     // P' = P − L (P.z − zw) / L.z，再往眼睛挪一點點（不會跟牆的圖層打架）
     P.set(1, 0, -lx, lx * zw,
       0, 1, -ly, ly * zw,

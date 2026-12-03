@@ -15,7 +15,7 @@ export function installFakeCam(src = 'assets/_testface.jpg') {
       const h = 430 * f.s, w = h * sw / sh;
       g.drawImage(img, sx, sy, sw, sh, 320 - w / 2 + dx, 240 - h / 2 + dy, w, h);
     }
-    requestAnimationFrame(draw);
+    setTimeout(draw, 33);                                   // setTimeout：分頁在背景時 rAF 不跑，假鏡頭也要有畫面
   })();
   const stream = c.captureStream(30);
   navigator.mediaDevices.getUserMedia = async () => stream;
