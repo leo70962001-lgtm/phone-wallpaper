@@ -5,13 +5,14 @@
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
 // 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
-import { FaceTracker } from './face.js?v=mx7b5wky';
-import { GlassClock, loadClockFont } from './clock.js?v=mx7b5wky';
-import { makeWater } from './water.js?v=mx7b5wky';
-import { makePetals } from './petals.js?v=mx7b5wky';
-import { makeClockShadow } from './clockshadow.js?v=mx7b5wky';
-import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mx7b5wky';
-import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mx7b5wky';
+import { FaceTracker } from './face.js?v=mxmzbwqy';
+import { GlassClock, loadClockFont } from './clock.js?v=mxmzbwqy';
+import { makeWater } from './water.js?v=mxmzbwqy';
+import { makePetals } from './petals.js?v=mxmzbwqy';
+import { makeClockShadow } from './clockshadow.js?v=mxmzbwqy';
+import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mxmzbwqy';
+import { Home } from './home.js?v=mxmzbwqy';
+import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mxmzbwqy';
 
 const $ = (id) => document.getElementById(id);
 // 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
@@ -64,7 +65,8 @@ const tex = (url) => new Promise((res, rej) => loader.load(vurl(url), (t) => {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());   // 照片幾乎正對著看，16 倍只是浪費頻寬
   // 先在背景解碼 WebP（img.decode），換桌布時畫面那條執行緒比較不會頓一下
-  const d = t.image && t.image.decode ? t.image.decode().catch(() => {}) : Promise.resolve();
+  //（分頁在背景時 decode() 會一直等 → 最多等 0.6 秒）
+  const d = t.image && t.image.decode ? Promise.race([t.image.decode().catch(() => {}), new Promise((r) => setTimeout(r, 600))]) : Promise.resolve();
   d.then(() => res(t));
 }, undefined, rej));
 
@@ -103,11 +105,12 @@ function makeStudioEnv(sky) {
   return env;                                        // render target（換桌布時整個 dispose）
 }
 
-async function buildScene(idx) {
+async function buildScene(idx, beforeSwap) {
   const cfg = SCENES[idx];
   const geo = cfg.geoData || await (await fetch(vurl(cfg.geo))).json();
   const s = setupScene(cfg, geo);
   const texs = await Promise.all(s.layers.map((L) => tex(L.url)));
+  beforeSwap?.();
   // 舊的拿掉
   for (const L of LAYERS) {
     scene.remove(L.mesh, L.frame);
@@ -261,7 +264,10 @@ float swEnv(float p) { return p < .35 ? 1. - pow(1. - p / .35, 2.) : pow(1. - (p
   $('ui').style.setProperty('--shadow', S.uiShadow || 'rgba(0, 40, 90, .25)');
   $('ui').style.setProperty('--ui', S.uiColor || '#fff');
   if (window.__wall) window.__wall.DEPTH = S.DEPTH;
+  home.el.style.setProperty('--shadow', S.uiShadow || 'rgba(0, 30, 60, .35)');
+  home.el.style.setProperty('--ui', S.uiColor || '#fff'); home.el.classList.toggle('inky', !!S.uiColor);
   layout();
+  home.sceneChanged(idx);
 }
 
 // ---------------------------------------------------------------- layout
@@ -300,6 +306,7 @@ function layout() {
   $('lunar').style.top = (fy(S.ui.lunar) - w * 0.023) + 'px';
   placeLayers();
   fitClock();
+  home.layout(w, h, framed);
 }
 
 // F 影像座標 → 螢幕點 → 從正中的眼睛投影到深度 d（d < 0 = 玻璃前面）
@@ -369,7 +376,7 @@ function softCap(t, c) {
 const deadZone = (x) => x * x * x / (x * x + MOTION.dead * MOTION.dead);
 
 // ---------------------------------------------------------------- clock fit (neutral eye)
-let clockFit = null;
+let clockFit = null, clockLift = 0;          // clockLift：解鎖的進度（0 鎖定畫面 … 1 整個滑出上緣）
 // 時鐘的大小／位置一律用「13:46」擬合（所有參考圖都是 13:46），再換成現在的時間、不再拉伸：
 // 之前用當下的時間擬合 → 「17:16」比較窄就被橫向拉寬、字變胖，上下緣也跑出使用者畫的線
 const FIT_TEXT = '13:46';
@@ -412,13 +419,13 @@ function fitClock() {
     clock.position.set(clock.position.x * r, clock.position.y * r, z1);
     clock.scale.multiplyScalar(r);
   }
-  clockFit = { pos: clock.position.clone(), scale: clock.scale.clone(), d: -clock.position.z };
+  clockFit = { pos: clock.position.clone(), scale: clock.scale.clone(), d: -clock.position.z, up: (view.Hm / 2 - (tcy - th / 2)) * 1.06 * (view.D0 - clock.position.z) / view.D0 };
   clock.setText(frozenTime || timeText());
 }
 function placeClockDepth() {
   if (!clockFit) return;
   const d = clockFit.d * spread, k = (view.D0 + d) / (view.D0 + clockFit.d);
-  clock.position.set(clockFit.pos.x * k, clockFit.pos.y * k, -d);
+  clock.position.set(clockFit.pos.x * k, (clockFit.pos.y + clockLift * clockFit.up) * k, -d);
   clock.scale.copy(clockFit.scale).multiplyScalar(k);
 }
 const two = (n) => String(n).padStart(2, '0');
@@ -499,22 +506,28 @@ function setCamera(e) {
 
 // ---------------------------------------------------------------- 換桌布：左右快速滑一下／長按打開選單
 const picker = $('picker'), strip = $('strip');
-let switching = false;
+let switching = false, wallFade = null;
 async function switchScene(idx, dir = 1) {
   idx = (idx + SCENES.length) % SCENES.length;
   if (switching || (idx === sceneIdx && S)) return;
   switching = true; perf.skipUntil = performance.now() + 1800;
-  canvas.style.setProperty('--dx', (dir * -6) + '%');
-  canvas.classList.add('out');
-  await new Promise((r) => setTimeout(r, 260));
-  try { await buildScene(idx); } catch (e) { console.error(e); }
+  const onHome = home.p > 0.5;
+  if (!onHome) {
+    canvas.style.setProperty('--dx', (dir * -6) + '%');
+    canvas.classList.add('out');
+    await new Promise((r) => setTimeout(r, 260));
+  }
+  // 桌面那頁：玻璃跟圖示留著，只有後面的桌布交叉淡化（舊的那張先留一份）
+  try { await buildScene(idx, onHome ? () => { clock.visible = false; home.glass.capture(scene, camera); wallFade = { t: 0, dir }; } : null); } catch (e) { console.error(e); }
   try { localStorage.setItem('wall.scene', SCENES[idx].id); } catch (e) { /* 私密模式 */ }
   history.replaceState(null, '', location.pathname + location.search.replace(/([?&])s=[^&]*&?/, '$1').replace(/[?&]$/, '') + '#' + SCENES[idx].id);
-  canvas.style.setProperty('--dx', (dir * 6) + '%');
-  renderer.render(scene, camera);
-  requestAnimationFrame(() => { canvas.classList.remove('out'); canvas.style.setProperty('--dx', '0%'); });
+  if (!onHome) {
+    canvas.style.setProperty('--dx', (dir * 6) + '%');
+    draw();
+    requestAnimationFrame(() => { canvas.classList.remove('out'); canvas.style.setProperty('--dx', '0%'); });
+    showName();
+  }
   markPicker();
-  showName();
   switching = false;
 }
 let nameTimer = 0;
@@ -542,6 +555,7 @@ async function addPhoto(file) {
   renderStrip();
   switchScene(SCENES.length - 1, 1);
 }
+const pickFile = (cam) => { if (cam) filePick.setAttribute('capture', 'environment'); else filePick.removeAttribute('capture'); filePick.click(); };
 filePick.addEventListener('change', () => { const f = filePick.files && filePick.files[0]; filePick.value = ''; if (f) addPhoto(f); });
 strip.addEventListener('click', async (e) => {
   const del = e.target.closest('.del');
@@ -556,7 +570,7 @@ strip.addEventListener('click', async (e) => {
     return;
   }
   const b = e.target.closest('.th'); if (!b) return;
-  if (b.dataset.add) { filePick.click(); return; }
+  if (b.dataset.add) { pickFile(false); return; }
   const i = +b.dataset.i; switchScene(i, i > sceneIdx ? 1 : -1);
 });
 function markPicker() { strip.querySelectorAll('.th[data-i]').forEach((b) => b.classList.toggle('on', +b.dataset.i === sceneIdx)); $('splitBtn').classList.toggle('on', split); }
@@ -618,7 +632,18 @@ gp.addEventListener('click', (e) => {
   syncGlassPanel(); saveGlass();
 });
 gp.addEventListener('pointerdown', (e) => e.stopPropagation());
-$('glassBtn').addEventListener('click', () => { openPicker(false); syncGlassPanel(); gp.classList.add('open'); });
+const openGlass = () => { openPicker(false); home.go(0); syncGlassPanel(); gp.classList.add('open'); };     // 時鐘在鎖定畫面 → 先回去才看得到
+$('glassBtn').addEventListener('click', openGlass);
+
+// ---------------------------------------------------------------- 桌面那一頁（home.js）
+const home = new Home({
+  phone: $('phone'), renderer, scenes: SCENES, lunarText, mobile: matchMedia('(pointer: coarse)').matches,
+  act: {
+    scene: (i) => { if (i !== sceneIdx) switchScene(i, i > sceneIdx ? 1 : -1); }, picker: () => openPicker(true), lockGlass: () => openGlass(), upload: (cam) => pickFile(cam),
+    split: () => { setSplit(!split); markPicker(); return split; }, layers: () => LAYERS.length,
+    recenter: () => { if (tracker.running) { tracker.recenter(); return '已經把現在的位置當成正中'; } startFace(); return MOBILE ? '看不到臉，改用手機的傾斜' : '沒有相機，改用滑鼠'; },
+  },
+});
 
 // ---------------------------------------------------------------- 輸入：臉（自動開）／拖曳／滑鼠／陀螺儀 — 全部不顯示
 const MOBILE = matchMedia('(pointer: coarse)').matches;
@@ -636,44 +661,72 @@ async function startFace() {
 }
 const drag = { x: 0, y: 0, active: false, last: -1e9 };
 let pressT = 0, pressTimer = 0, split = false;
-canvas.addEventListener('pointerdown', (e) => {
-  drag.active = true; drag.px = e.clientX; drag.py = e.clientY; drag.moved = 0;
-  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件 */ }
-  drag.sx = e.clientX; drag.sy = e.clientY; drag.st = performance.now();
+// 手勢（鎖定畫面的畫布跟桌面那一層共用）：往上滑＝進桌面、桌面往下滑＝回鎖定畫面（跟著手指走），左右快速滑＝換桌布，其他方向的拖曳＝轉角度，長按＝選單
+function down(e) {
+  if (e.button > 0) return;
+  drag.active = true; drag.axis = ''; drag.px = e.clientX; drag.py = e.clientY; drag.moved = 0; drag.el = e.currentTarget; drag.id = e.pointerId;
+  drag.card = !!e.target.closest?.('#stack');
+  if (drag.el === canvas) try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件 */ }
+  drag.sx = e.clientX; drag.sy = e.clientY; drag.st = performance.now(); drag.vy = 0; drag.vt = drag.st;
   const now = performance.now();
   if (now - pressT < 300 && tracker.running) tracker.recenter();      // 點兩下：重新置中
   pressT = now;
   clearTimeout(pressTimer);
-  pressTimer = setTimeout(() => { if (drag.active && drag.moved < 12) openPicker(true); }, 650);   // 長按：桌布選單（含拆開）
-});
-canvas.addEventListener('pointermove', (e) => {
-  if (!drag.active) return;
-  const k = view.Wm / view.w * 1.6;
-  drag.x += (e.clientX - drag.px) * k; drag.y -= (e.clientY - drag.py) * k;
+  pressTimer = setTimeout(() => { if (drag.active && drag.moved < 12) { drag.active = false; home.eat = performance.now(); openPicker(true); } }, 650);   // 長按：桌布選單（含拆開）
+}
+function move(e) {
+  if (!drag.active || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, now = performance.now();
   drag.moved += Math.abs(e.clientX - drag.px) + Math.abs(e.clientY - drag.py);
-  drag.px = e.clientX; drag.py = e.clientY; drag.last = performance.now();
-});
-const up = (e) => {
-  if (drag.active && e && e.type === 'pointerup') {
-    // 快速左右滑一下 = 換下一張／上一張
-    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, dt = performance.now() - drag.st;
-    if (dt < 450 && Math.abs(dx) > Math.max(50, view.w * 0.14) && Math.abs(dx) > 1.8 * Math.abs(dy)) {
-      drag.x = 0; drag.y = 0; drag.last = -1e9;
-      switchScene(sceneIdx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
-    }
+  if (!drag.axis && Math.hypot(dx, dy) > 9) {
+    const vert = Math.abs(dy) > 1.4 * Math.abs(dx);
+    drag.axis = vert && drag.card ? 'card' : vert && (home.on ? dy > 0 : dy < 0) && !split ? 'lock' : 'look';
+    if (drag.el !== canvas) try { drag.el.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件 */ }   // 滑動了 → 手指下的按鈕不要被按到
   }
-  drag.active = false; clearTimeout(pressTimer);
-};
-canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  if (drag.axis === 'lock') {
+    const k = now - drag.vt; if (k > 0) { drag.vy = 0.6 * drag.vy + 0.4 * (e.clientY - drag.py) / k; drag.vt = now; }
+    const q = Math.abs(dy) - 9, R = view.h * 0.42; home.hold(home.on ? 1 - Math.max(0, dy - 9) / R : dy < 0 ? q / R : 0);
+  } else if (drag.axis === 'look') {
+    const k = view.Wm / view.w * 1.6;
+    drag.x += (e.clientX - drag.px) * k; drag.y -= (e.clientY - drag.py) * k; drag.last = now;
+  }
+  drag.px = e.clientX; drag.py = e.clientY;
+}
+function up(e) {
+  clearTimeout(pressTimer);
+  if (!drag.active || e.pointerId !== drag.id) return;
+  drag.active = false;
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, dt = performance.now() - drag.st, ok = e.type === 'pointerup';
+  if (drag.moved > 12) home.eat = performance.now();
+  if (drag.axis === 'lock') home.release(ok && Math.abs(drag.vy) > 0.35 ? (drag.vy < 0 ? 1 : 0) : undefined);
+  else if (drag.axis === 'card' && ok) home.setCard(home.card + (dy < 0 ? 1 : -1));
+  // 快速左右滑一下 = 換下一張／上一張
+  else if (ok && dt < 450 && Math.abs(dx) > Math.max(50, view.w * 0.14) && Math.abs(dx) > 1.8 * Math.abs(dy)) {
+    drag.x = 0; drag.y = 0; drag.last = -1e9;
+    switchScene(sceneIdx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+  }
+}
+for (const el of [canvas, home.el]) {
+  el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+home.el.addEventListener('click', (e) => { if (performance.now() - (home.eat || -1e9) < 350) { e.stopPropagation(); e.preventDefault(); } }, true);   // 滑動／長按之後的那一下不算點
+addEventListener('wheel', (e) => {
+  if (e.target.closest?.('#picker, #glassPanel, #homeSheet, #ed') || Math.abs(e.deltaY) < 8) return;
+  if (e.deltaY > 0 && !home.on) home.go(1); else if (e.deltaY < 0 && home.on) home.go(0);
+}, { passive: true });
 addEventListener('pointerdown', function first() {
   askGyro();
   if (camState === 'tap') startFace();
   if (camState !== 'tap') removeEventListener('pointerdown', first);
 });
 addEventListener('keydown', (e) => {
+  if (e.target.matches?.('input')) return;                            // 滑桿的方向鍵是調數值
   if (e.key === 'ArrowRight') switchScene(sceneIdx + 1, 1);
   else if (e.key === 'ArrowLeft') switchScene(sceneIdx - 1, -1);
-  else if (e.key === 'Escape') openPicker(false);
+  else if (e.key === 'ArrowUp') home.go(1);
+  else if (e.key === 'ArrowDown') home.go(0);
+  else if (e.key === 'Escape') { openPicker(false); home.closeSheet(); }
 });
 function setSplit(v) { split = v; }
 
@@ -740,6 +793,15 @@ function animate(t) {
   if (cshadow) cshadow.update();
 }
 let override = null, mode = 'idle', t = 0;
+// 畫一格：桌布（＋還沒滑走的 3D 時鐘）→ 桌面的玻璃
+function draw() {
+  renderer.render(scene, camera);
+  if (!home.drawing) { if (wallFade) { home.glass.dropPrev(); wallFade = null; } return; }
+  const v = clock.visible; clock.visible = false;                         // 玻璃後面的小圖不用時鐘（少一輪折射）
+  home.glass.render(scene, camera, eye, home.a, home.s);
+  clock.visible = v;
+}
+
 // 自動畫質：每 2 秒看一次格與格的間隔，中位數超過 20 ms（不到 50 fps）→ 解析度降一級（2 → 1.65 → 1.3），不會再升回去。
 // 換桌布後 1.8 秒內不算（貼圖上傳那幾格本來就慢）；有一格超過 120 ms（分頁在背景被節流）整段重算；
 // 幾乎每格都剛好 33 ms（省電模式鎖 30 fps）不算掉格。
@@ -803,8 +865,16 @@ function frame() {
     const b = eyeBounds(eye.z);
     eye.x = Math.min(Math.max(eye.x, b.xlo), b.xhi); eye.y = Math.min(Math.max(eye.y, b.ylo), b.yhi);
   }
+  // 解鎖：3D 時鐘跟上面的日期一起往上滑出去，整個出去以後就不畫了（桌面上省下玻璃時鐘那一輪）
+  const p = home.tick(dt, now, eye.x / (view.Wm * 0.6), eye.y / (view.Hm * 0.4)), lp = Math.min(1, p / 0.78), lift = lp * lp * (3 - 2 * lp);      // 時鐘先走，桌面的字才浮出來（不疊在一起）
+  if (lift !== clockLift) {
+    clockLift = lift; placeClockDepth();
+    $('ui').style.transform = `translateY(${(-lift * view.h * 0.3).toFixed(1)}px)`; $('ui').style.opacity = Math.max(0, 1 - p * 1.8);
+  }
+  clock.visible = p < 0.8; cshadow?.show(clock.visible);
+  if (wallFade) { wallFade.t += dt / 0.5; const q = Math.min(1, wallFade.t), e3 = 1 - (1 - q) ** 3; home.glass.fadePrev(1 - e3, wallFade.dir * e3 * 0.06); if (q >= 1) wallFade = null; }
   setCamera(eye);
-  renderer.render(scene, camera);
+  draw();
   tickDate();
   requestAnimationFrame(frame);
 }
@@ -816,6 +886,7 @@ renderStrip();
 const want = (location.hash.slice(1) || new URLSearchParams(location.search).get('s') || (() => { try { return localStorage.getItem('wall.scene'); } catch (e) { return null; } })() || '').trim();
 await buildScene(Math.max(0, SCENES.findIndex((c) => c.id === want)));
 markPicker();
+if (/[?&]ui=home\b/.test(location.search)) home.go(1, true); else home.showTip();
 addEventListener('resize', layout);
 addEventListener('hashchange', () => { const i = SCENES.findIndex((c) => c.id === location.hash.slice(1)); if (i >= 0 && i !== sceneIdx) switchScene(i, i > sceneIdx ? 1 : -1); });
 tickDate();
@@ -833,7 +904,7 @@ if (/[?&]fakecam\b/.test(location.search)) (await import('./_fakecam.js')).insta
 
 // ---------------------------------------------------------------- test hooks
 window.__wall = {
-  view, eye, clock, camera, tracker, eyeBounds, renderer, scene3: scene, refit: () => fitClock(),
+  view, eye, clock, camera, tracker, eyeBounds, renderer, scene3: scene, home, refit: () => fitClock(),
   get S() { return S; }, get LAYERS() { return LAYERS; }, get water() { return water; }, get petals() { return petals; },
   DEPTH: S.DEPTH, MOTION, relayout: () => { placeLayers(); fitClock(); },
   get scenes() { return SCENES.map((c) => c.id); }, sunAt: (h) => { sunTest = h; applySun(); return sunAt(h ?? 12); }, addPhoto, scene: (id) => { const i = SCENES.findIndex((c) => c.id === id); return i < 0 ? null : (switching = false, buildScene(i).then(markPicker)); },
@@ -846,13 +917,13 @@ window.__wall = {
     eye.set(x, y, override.z); eyeVel.set(0, 0, 0);
     if (!split) { const b = eyeBounds(eye.z); eye.x = softRange(eye.x, b.xlo, b.xhi); eye.y = softRange(eye.y, b.ylo, b.yhi); }
     override.x = eye.x; override.y = eye.y;
-    setCamera(eye); renderer.render(scene, camera);
+    setCamera(eye); draw();
     return [eye.x, eye.y, eye.z];
   },
   setTime: (s) => { frozenTime = s; clock.setText(s || timeText()); },
   split: (v) => { setSplit(v); spread = v ? 2.6 : 1; placeLayers(); },
   snap: async (name) => {
-    renderer.render(scene, camera);
+    draw();
     const url = canvas.toDataURL('image/png');
     return (await fetch('/__snap?name=' + encodeURIComponent(name), { method: 'POST', body: url })).text();
   },

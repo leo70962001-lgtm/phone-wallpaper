@@ -73,6 +73,7 @@ export function makeClockShadow(scene, clock, sunTex, opts) {
       group.updateMatrixWorld(true);
       for (const s of group.children) s.matrixWorld.copy(s.matrix);
     },
+    show(v) { group.visible = v; },
     dispose() { scene.remove(group); mat.dispose(); sunTex.dispose(); },
   };
 }
