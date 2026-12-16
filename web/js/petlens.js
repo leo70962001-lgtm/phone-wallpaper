@@ -48,12 +48,18 @@ export function createPetLens(panel,movie) {
       thick=slab;
       map=lensMap(depth,thick);
     }
-    const src=movie.getBoundingClientRect();
+    const src=movie.getBoundingClientRect(), box=panel.getBoundingClientRect();
     const rects=tiles.map(tile=>tile.canvas.getBoundingClientRect());
     const data=frame && new Uint32Array(frame.data.buffer);
     for (let i=0;i<tiles.length;i++) {
       const r=rects[i], {ctx,image,pixels}=tiles[i];
       if (!r.width) continue;
+      const tile=tiles[i], x0=Math.round(box.left-r.left), y0=Math.round(box.top-r.top);
+      if (tile.x!==x0 || tile.y!==y0) {
+        tile.x=x0; tile.y=y0;
+        tile.canvas.style.setProperty('--lens-x',x0+'px');
+        tile.canvas.style.setProperty('--lens-y',y0+'px');
+      }
       if (!data || !amount || !src.width || r.bottom<src.top || r.left>src.right || r.right<src.left) {
         ctx.clearRect(0,0,N,N);
         continue;

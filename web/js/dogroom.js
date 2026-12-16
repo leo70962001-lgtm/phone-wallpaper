@@ -26,13 +26,14 @@ export function createDogRoom(phone, onChange, toggleFace) {
   panel.innerHTML = `
     <button class="playField" aria-label="摸摸柴犬，隨機互動">
       <video hidden muted playsinline disablepictureinpicture></video>
+      <span class="petGround" aria-hidden="true"></span>
       <canvas class="petMovie" width="448" height="960"></canvas>
       <span class="petHeart" aria-hidden="true">♥</span>
     </button>
     <header><button class="petFace" aria-label="開啟臉部追蹤">臉部追蹤</button><small aria-live="polite"></small><time></time></header>
     <footer>
       ${['petBack','petView','petPause','petWall'].map((cls,i) =>
-        `<button class="${cls}" aria-label="${['返回桌面','隱藏圖示','暫停動畫','切換純色背景'][i]}" ${i===0?'autofocus':''}>${dock[i]}<span>${['桌面','隱藏','暫停','底色'][i]}</span></button>`).join('')}
+        `<button class="${cls}" aria-label="${['返回桌面','隱藏圖示','暫停動畫','切換漸層背景'][i]}" ${i===0?'autofocus':''}>${dock[i]}<span>${['桌面','隱藏','暫停','底色'][i]}</span></button>`).join('')}
     </footer>
     <div class="petActions">
       ${Object.entries(apps).map(([k,[name,svg]]) =>
@@ -94,18 +95,49 @@ export function createDogRoom(phone, onChange, toggleFace) {
   const colors = ['#f4f3f1','#2367dd', '#287e77', '#7758ab', '#bc6262', '#222733'];
   let color = 0;
   try { color = Math.max(0, colors.indexOf(localStorage.getItem('wall.petColor'))); } catch {}
-  panel.style.backgroundColor = colors[color]; panel.style.setProperty('--pet-wall', colors[color]);
-  panel.classList.toggle('light', color === 0);
+  const palettes = [
+    ['#a0b4d0','#fff9ed','#ccd3df','#a2aec5'],
+    ['#112e81','#6bcdf9','#396fda','#172664'],
+    ['#103e4b','#7be3cd','#319989','#143f55'],
+    ['#302764','#e3b8ff','#8365cc','#342c65'],
+    ['#6b3048','#ffcfaa','#d77576','#6a364e'],
+    ['#080d1b','#566985','#313d56','#0c1021'],
+  ];
+  function setWall() {
+    panel.style.backgroundColor=colors[color];
+    panel.classList.toggle('light',color===0);
+    palettes[color].forEach((value,i)=>panel.style.setProperty('--wall-'+i,value));
+  }
+  setWall();
   panel.querySelector('.petWall').onclick = () => {
     color = (color + 1) % colors.length;
-    panel.style.backgroundColor = colors[color]; panel.style.setProperty('--pet-wall', colors[color]);
-    panel.classList.toggle('light', color === 0);
+    setWall();
     try { localStorage.setItem('wall.petColor', colors[color]); } catch {}
   };
   let clockTimer;
   function updateTime() {
     setAppTime(panel, new Date());
     panel.querySelector('time').textContent = new Date().toTimeString().slice(0, 5);
+  }
+  const ground = panel.querySelector('.petGround');
+  function contactShadow(mask) {
+    let left=448, right=0, bottom=0;
+    for (let y=956;y>450;y-=4) {
+      if (bottom && y<bottom-78) break;
+      for (let x=0;x<448;x+=4) {
+        if (mask[(y*448+x)*4]<140) continue;
+        if (!bottom) bottom=y;
+        left=Math.min(x,left); right=Math.max(x,right);
+      }
+    }
+    ground.hidden=!bottom;
+    if (!bottom) return;
+    const w=movie.clientWidth;
+    ground.style.width=(right-left+72)*w/448+'px';
+    ground.style.right=(1-(left+right)/896)*w+'px';
+    ground.style.bottom='calc(1% + '+(960-bottom)*w/448+'px)';
+    ground.style.transform=movie.style.transform+' translate(50%,50%)';
+    ground.style.opacity=Math.max(.05,Math.min(.52,(bottom-620)/370));
   }
   const out = movie.getContext('2d'), buffer = document.createElement('canvas');
   buffer.width = 896; buffer.height = 960;
@@ -126,6 +158,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
         movie.style.transform = `translateX(${-offset * Math.max(0, panel.clientWidth - movie.clientWidth)}px)`;
       }
       movie.style.backgroundImage = 'none';
+      contactShadow(mask);
       motion.tick(current, video.currentTime, reduced.matches || grid.inert);
       if (current==='bite' && !bitten && video.currentTime>=1.06) {
         bitten=true;
@@ -179,6 +212,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
     if (current === 'walkout') {
       away = true;
       movie.hidden = true;
+      ground.hidden=true;
       lens(null);
       pause.disabled = true;
       status.textContent = '點一下，叫我回來';

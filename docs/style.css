@@ -340,7 +340,7 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 #dogRoom .petLens {
   position: absolute; top: 0; left: 50%; transform: translateX(-50%);
   width: var(--glass-size); aspect-ratio: 1; border-radius: 28%; pointer-events: none;
-  background-color: var(--pet-wall); opacity: min(1, calc(3 * var(--pet-depth)));
+  background: var(--room-light); background-size: var(--w) var(--h); background-position: var(--lens-x) var(--lens-y); opacity: min(1, calc(3 * var(--pet-depth)));
 }
 #dogRoom .petActions button svg, #dogRoom footer button svg { position: relative; }
 #dogRoom { --face-x: 0; --face-y: 0; }
@@ -400,3 +400,18 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 }
 #dogRoom.thickGlass:not(.light) svg image { filter: drop-shadow(0 1px 2px #182b462e); }
 #dogRoom .petDust { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
+
+/* Seamless studio backdrop and diffuse contact shadow on a separate layer. */
+#dogRoom {
+  --room-light:
+    radial-gradient(ellipse 78% 18% at 43% 83%,#fff5,transparent 80%),
+    radial-gradient(ellipse 105% 47% at 34% 32%,var(--wall-1),transparent 81%),
+    linear-gradient(168deg,var(--wall-0),var(--wall-2) 46%,var(--wall-0) 69%,var(--wall-2) 81%,var(--wall-3));
+  background-image: var(--room-light);
+}
+#dogRoom .petGround {
+  position: absolute; height: 6%; pointer-events: none;
+  background: radial-gradient(ellipse,#101329e8 0%,#0b143ba6 26%,transparent 70%);
+  filter: blur(3px);
+  translate: calc(var(--face-x) * var(--w) * -.009) calc(var(--face-y) * var(--w) * .012);
+}
