@@ -250,8 +250,8 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 .framed #dogRoom { border-radius: 36px; }
 #dogRoom button { color: inherit; cursor: pointer; border: 0; font: inherit; padding: 0; touch-action: manipulation; }
 #dogRoom .playField { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; }
-#dogRoom .petMovie { position: absolute; right: 0; width: min(var(--w), calc(var(--h) * .50)); height: auto; bottom: 1%; pointer-events: none;
-  background-size: cover; filter: drop-shadow(0 6px 9px #28130438); }
+#dogRoom .petMovie { position: absolute; left: calc(var(--w) * -.065); width: calc(var(--w) * 1.4); height: auto; bottom: calc(var(--w) * -.26); pointer-events: none;
+  background-size: cover; }
 .petHeart { position: absolute; pointer-events: none; opacity: 0; color: #e95040; font-size: 2.5em; text-shadow: 0 1px 4px #fff; }
 #dogRoom header, #dogRoom time, #dogRoom strong { font-size: .94em; font-weight: 600; }
 #dogRoom header { position: absolute; inset: max(2.4%,env(safe-area-inset-top)) 7% auto; display: flex; align-items: center; justify-content: space-between; text-shadow: 0 1px 5px #00145591; pointer-events: none; }
@@ -401,7 +401,7 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 #dogRoom.thickGlass:not(.light) svg image { filter: drop-shadow(0 1px 2px #182b462e); }
 #dogRoom .petDust { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
 
-/* Seamless studio backdrop and diffuse contact shadow on a separate layer. */
+/* Seamless studio backdrop. */
 #dogRoom {
   --room-light:
     radial-gradient(ellipse 78% 18% at 43% 83%,#fff5,transparent 80%),
@@ -409,9 +409,40 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
     linear-gradient(168deg,var(--wall-0),var(--wall-2) 46%,var(--wall-0) 69%,var(--wall-2) 81%,var(--wall-3));
   background-image: var(--room-light);
 }
-#dogRoom .petGround {
-  position: absolute; height: 6%; pointer-events: none;
-  background: radial-gradient(ellipse,#101329e8 0%,#0b143ba6 26%,transparent 70%);
-  filter: blur(3px);
-  translate: calc(var(--face-x) * var(--w) * -.009) calc(var(--face-y) * var(--w) * .012);
+#dogRoom .petFront { z-index: 3; opacity: 0; }
+#dogRoom header, #dogRoom footer { z-index: 5; }
+#dogRoom .petEffect { z-index: 4; }
+#dogRoom .petRipple {
+  position:absolute; z-index:4; pointer-events:none; opacity:0;
+  width:85%; aspect-ratio:1; border-radius:50%;
+  background:radial-gradient(circle,transparent 57%,#a8eeff16 62%,#ffffff7d 68%,transparent 70%);
+  box-shadow:inset 0 0 5px #efffff99,0 0 9px #b9eaff80;
+}
+
+/* The dock and status bar stay fixed while the pages slide underneath. */
+#dogRoom footer, #dogRoom.thickGlass footer { bottom:max(3.4%,env(safe-area-inset-bottom)); }
+#dogRoom .petPages, #dogRoom .petHomeBar {
+  position:absolute; z-index:5; left:50%; transform:translateX(-50%); pointer-events:none;
+}
+#dogRoom .petPages { display:flex; gap:7px; bottom:calc(max(3.4%,env(safe-area-inset-bottom)) + min(var(--w)*.165,var(--h)*.078) + 3.3em); }
+#dogRoom .petPages i { width:6px; height:6px; border-radius:50%; background:white; opacity:.38; transition:opacity .22s; }
+#dogRoom.wallOnly .petPages i:first-child, #dogRoom:not(.wallOnly) .petPages i:last-child { opacity:1; }
+#dogRoom .petHomeBar { bottom:1%; height:4px; width:33%; background:#fffe; border-radius:8px; }
+#dogRoom.light :is(.petHomeBar,.petPages i) { background:#172137cb; }
+#dogRoom.wallOnly header :is(small,button) {visibility:hidden;}
+
+#dogRoom { touch-action: pan-y pinch-zoom; --page-x: 0px; }
+#dogRoom.wallOnly { --page-x: var(--w); }
+#dogRoom > .petActions {
+  transform: translateX(var(--drag-page, var(--page-x)));
+  transition: transform .32s cubic-bezier(.2,.75,.25,1), visibility 0s;
+}
+#dogRoom.wallOnly:not(.dragPage) > .petActions {
+  visibility: hidden;
+  transition-delay: 0s, .32s;
+}
+#dogRoom.dragPage > .petActions { transition: none; }
+#dogRoom.wallOnly > :is(.petRipple,.petDust,.petEffect) { visibility: hidden; }
+@media (prefers-reduced-motion:reduce) {
+  #dogRoom > .petActions { transition: none !important; }
 }

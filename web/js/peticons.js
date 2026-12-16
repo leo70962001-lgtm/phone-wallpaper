@@ -204,7 +204,7 @@ const G = {
 };
 
 const glyph = id => `<svg viewBox="0 0 256 256" aria-hidden="true" data-glyph="${id}"><image width="256" height="256"/></svg>`;
-const keys = ['fun2','fun1','beg','anger2','walk','moon','joy2','anger1','love','sorrow2','hype1','idle2','idle1','ball','howl','sorrow1','snack','meh2','meh1'];
+const keys = ['fun2','fun1','beg','anger2','walk','moon','joy2','anger1','love','sorrow2','hype1','idle2','dash','ball','howl','sorrow1','snack','meh2','meh1'];
 const names = ['Mail','Calendar','Photos','Camera','Maps','Clock','Weather','News','Home','Notes','Stocks','Reminders','TV','App Store','iTunes Store','iBooks','Health','Wallet','Settings'];
 export const apps = Object.fromEntries(keys.map((key,i)=>[key,[names[i],glyph(names[i].toLowerCase().replace(' ','').replace('itunesstore','itunes'))]]));
 export const dock = ['phone','safari','messages','music'].map(glyph);

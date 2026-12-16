@@ -17,6 +17,16 @@ def inspect(path):
     for frame in frames:
         rgb = np.frombuffer(frame, np.uint8).reshape(h,w,3)
         mask = rgb[:, w//2:, 0]
+        if path.stem=='lap' and count in (49,50,199,200) and mask.max()>32:
+            raise ValueError(f'{path}: visible during layer change at {count}')
+        crossing = path.stem in ('walkout','return') or (path.stem=='lap' and not 100<=count<150)
+        if path.stem=='dash':
+            if 150<=count<158 and mask.max()>32: raise ValueError('Glass not cleared')
+            crossing=66<=count<223
+            if count==257 and not 65000<np.count_nonzero(mask>128)<90000: raise ValueError('Did not return to standing position')
+        if not crossing:
+            if mask.max()<100 or max(mask[:8].max(),mask[-8:].max())>100:
+                raise ValueError(f'{path}: missing or cropped subject at {count}')
         edge = (mask > 128) & (cv2.erode(mask, np.ones((7,7),np.uint8)) < 100)
         # A diagnostic only. White fur can also produce bright edge pixels.
         light = int((rgb[:,:w//2][edge].min(-1) > 220).sum())
@@ -33,5 +43,5 @@ def inspect(path):
 
 if __name__ == '__main__':
     cv2.setNumThreads(1)
-    paths = [Path(p) for p in sys.argv[1:]] or [OUT/f'{k}.mp4' for k in KEYS]
+    paths = [Path(p) for p in sys.argv[1:]] or [OUT/f'{k}.mp4' for k in KEYS+['curious','cheeky','dash','lap','lie','rise','doze','listen','pant']]
     print('Total frames, bright edge pixels, edge pixels:', np.sum([inspect(p) for p in paths],axis=0))
