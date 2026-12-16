@@ -18,7 +18,7 @@ const toys = {
   walk: ['走出去', 'walkout', '出門散步囉'],
 };
 const base = './assets/play/', version = new URL(import.meta.url).search;
-export function createDogRoom(phone, onChange) {
+export function createDogRoom(phone, onChange, toggleFace) {
   const panel = document.createElement('dialog');
   panel.id = 'dogRoom';
   panel.setAttribute('aria-label', '柴犬互動頁');
@@ -28,7 +28,7 @@ export function createDogRoom(phone, onChange) {
       <canvas class="petMovie" width="448" height="960"></canvas>
       <span class="petHeart" aria-hidden="true">♥</span>
     </button>
-    <header><strong>柴犬小屋</strong><small aria-live="polite"></small><time></time></header>
+    <header><button class="petFace" aria-label="開啟臉部追蹤">臉部追蹤</button><small aria-live="polite"></small><time></time></header>
     <footer>
       ${['petBack','petView','petPause','petWall'].map((cls,i) =>
         `<button class="${cls}" aria-label="${['返回桌面','隱藏圖示','暫停動畫','切換純色背景'][i]}" ${i===0?'autofocus':''}>${dock[i]}<span>${['桌面','隱藏','暫停','底色'][i]}</span></button>`).join('')}
@@ -38,6 +38,29 @@ export function createDogRoom(phone, onChange) {
         `<button title="${toys[k]?.[0] ?? moods[k]}" aria-label="${name}，${toys[k]?.[0] ?? moods[k]}" data-${toys[k] ? 'toy' : 'clip'}="${k}">${svg}${name}</button>`).join('')}
     </div>`;
   phone.appendChild(panel);
+  const face = panel.querySelector('.petFace');
+  face.onclick = toggleFace;
+  let px=0, py=0, lastTick=0;
+  function track(now,x,y,state,seen) {
+    const active = state === 'running', loading = state === 'starting';
+    const label = loading ? '啟動中…' : active ? (seen ? '追蹤中' : '尋找臉部') :
+      state === 'nocam' ? '無相機・重試' : state === 'tap' ? '允許相機' : '臉部追蹤';
+    if (face.textContent !== label) {
+      face.textContent = label;
+      face.disabled = loading;
+      face.setAttribute('aria-pressed',String(active));
+      face.setAttribute('aria-label',active ? '關閉臉部追蹤' : '開啟臉部追蹤');
+    }
+    if (now-lastTick < 32) return;
+    const k = 1-Math.exp(-Math.min(100,now-lastTick)*.011);
+    lastTick=now;
+    if (reduced.matches) x=y=0;
+    if (Math.abs(px-x)+Math.abs(py-y)<.001) return;
+    px+=(x-px)*k; py+=(y-py)*k;
+    panel.style.setProperty('--face-x',px.toFixed(4));
+    panel.style.setProperty('--face-y',py.toFixed(4));
+    if (paused) lens();
+  }
   const video = panel.querySelector('video'), status = panel.querySelector('small');
   const pause = panel.querySelector('.petPause'), field = panel.querySelector('.playField');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -236,6 +259,7 @@ export function createDogRoom(phone, onChange) {
     else if (!panel.open) show();
   });
   return {
+    track,
     get active() { return panel.open; },
     open() {
       if (panel.open) return;

@@ -95,6 +95,7 @@ export class FaceTracker {
     this.running = false;
     clearTimeout(this._timer);
     if (this.worker) { this.worker.terminate(); this.worker = null; }
+    this.lm?.close?.(); this.lm = null;
     if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
     this.stream = null;
     this.video.srcObject = null;
@@ -109,8 +110,7 @@ export class FaceTracker {
   // 自己的計時迴圈（不在 requestAnimationFrame 裡）：有新畫面、上一張做完了，才送下一張
   _loop() {
     if (!this.running) return;
-    this._timer = setTimeout(() => this._loop(), this.suspended ? 250 : 12);
-    if (this.suspended) return;
+    this._timer = setTimeout(() => this._loop(), 12);
     const v = this.video, now = performance.now();
     if (this.busy || v.readyState < 2) return;
     const gap = this.worker ? 30 : 66;                        // worker 最多約 33 次／秒；主執行緒最多 15 次／秒

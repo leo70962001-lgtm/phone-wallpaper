@@ -5,16 +5,16 @@
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
 // 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
-import { FaceTracker } from './face.js?v=mxpgmrn6';
-import { GlassClock, loadClockFont } from './clock.js?v=mxpgmrn6';
-import { makeWater } from './water.js?v=mxpgmrn6';
-import { makePetals } from './petals.js?v=mxpgmrn6';
-import { makeClockShadow } from './clockshadow.js?v=mxpgmrn6';
-import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mxpgmrn6';
-import { CLOCK_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxpgmrn6';
-import { createDogRoom } from './dogroom.js?v=mxpgmrn6';
-import { Home } from './home.js?v=mxpgmrn6';
-import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mxpgmrn6';
+import { FaceTracker } from './face.js?v=mxpgu8aw';
+import { GlassClock, loadClockFont } from './clock.js?v=mxpgu8aw';
+import { makeWater } from './water.js?v=mxpgu8aw';
+import { makePetals } from './petals.js?v=mxpgu8aw';
+import { makeClockShadow } from './clockshadow.js?v=mxpgu8aw';
+import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mxpgu8aw';
+import { CLOCK_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxpgu8aw';
+import { createDogRoom } from './dogroom.js?v=mxpgu8aw';
+import { Home } from './home.js?v=mxpgu8aw';
+import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mxpgu8aw';
 
 const $ = (id) => document.getElementById(id);
 // 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
@@ -672,11 +672,15 @@ const home = new Home({
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 const tracker = new FaceTracker($('cam'));
 const room = createDogRoom($('phone'), active => {
-  tracker.suspended = active;
   if (!active) {
     home.el.querySelector('[data-do="ring"]').focus({ preventScroll: true });
     if (camState === 'unknown') initCamera();
   }
+}, () => {
+  if (tracker.running) {
+    tracker.stop();
+    camState = 'off';
+  } else startFace();
 });
 let camState = 'unknown';
 async function startFace() {
@@ -684,6 +688,7 @@ async function startFace() {
   camState = 'starting';
   try { await tracker.start(); camState = 'running'; }
   catch (err) {
+    tracker.stop();
     const n = err && err.name;
     camState = n === 'NotAllowedError' || n === 'SecurityError' ? 'tap' : 'nocam';
     if (camState === 'nocam') askGyro();
@@ -855,7 +860,16 @@ function adaptDpr(now) {
   }
 }
 function frame() {
-  if (room.active) { requestAnimationFrame(frame); return; }
+  if (room.active) {
+    const now = performance.now();
+    const age = now - tracker.seen;
+    const fade = tracker.running && tracker.eye ? Math.exp(-Math.max(0,age-MOTION.faceHold)/MOTION.faceBack) : 0;
+    const axis = (value,gain,cap) => Math.tanh(deadZone(value || 0)*gain/cap)*fade;
+    room.track(now, axis(tracker.eye?.x,MOTION.gainX,MOTION.capX),
+      axis(tracker.eye?.y,MOTION.gainY,MOTION.capY), camState, Boolean(fade && age<700));
+    requestAnimationFrame(frame);
+    return;
+  }
   clk.update(); const dt = Math.min(clk.getDelta(), 0.1); t += dt;
   const now = performance.now();
   adaptDpr(now);

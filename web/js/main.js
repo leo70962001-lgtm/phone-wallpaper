@@ -672,11 +672,15 @@ const home = new Home({
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 const tracker = new FaceTracker($('cam'));
 const room = createDogRoom($('phone'), active => {
-  tracker.suspended = active;
   if (!active) {
     home.el.querySelector('[data-do="ring"]').focus({ preventScroll: true });
     if (camState === 'unknown') initCamera();
   }
+}, () => {
+  if (tracker.running) {
+    tracker.stop();
+    camState = 'off';
+  } else startFace();
 });
 let camState = 'unknown';
 async function startFace() {
@@ -684,6 +688,7 @@ async function startFace() {
   camState = 'starting';
   try { await tracker.start(); camState = 'running'; }
   catch (err) {
+    tracker.stop();
     const n = err && err.name;
     camState = n === 'NotAllowedError' || n === 'SecurityError' ? 'tap' : 'nocam';
     if (camState === 'nocam') askGyro();
@@ -855,7 +860,16 @@ function adaptDpr(now) {
   }
 }
 function frame() {
-  if (room.active) { requestAnimationFrame(frame); return; }
+  if (room.active) {
+    const now = performance.now();
+    const age = now - tracker.seen;
+    const fade = tracker.running && tracker.eye ? Math.exp(-Math.max(0,age-MOTION.faceHold)/MOTION.faceBack) : 0;
+    const axis = (value,gain,cap) => Math.tanh(deadZone(value || 0)*gain/cap)*fade;
+    room.track(now, axis(tracker.eye?.x,MOTION.gainX,MOTION.capX),
+      axis(tracker.eye?.y,MOTION.gainY,MOTION.capY), camState, Boolean(fade && age<700));
+    requestAnimationFrame(frame);
+    return;
+  }
   clk.update(); const dt = Math.min(clk.getDelta(), 0.1); t += dt;
   const now = performance.now();
   adaptDpr(now);

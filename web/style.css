@@ -315,8 +315,8 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 }
 #dogRoom :is(.petActions,footer) button::after {
   z-index: 2; opacity: var(--pet-shine);
-  background: radial-gradient(ellipse 68% 39% at 38% 5%,rgb(255 255 255 / calc(.84 * var(--pet-depth))),transparent 97%),
-    radial-gradient(ellipse 24% 7% at 25% 5%,#fffffff5,transparent 90%),
+  background: radial-gradient(ellipse 68% 39% at calc(38% + 33% * var(--face-x)) calc(5% - 12% * var(--face-y)),rgb(255 255 255 / calc(.84 * var(--pet-depth))),transparent 97%),
+    radial-gradient(ellipse 24% 7% at calc(30% + 24% * var(--face-x)) 5%,#fffffff5,transparent 90%),
     radial-gradient(ellipse 5% 26% at 96% 78%,#ffffffdb,transparent 90%),
     linear-gradient(153deg,#fff7 0%,#ffffff15 39%,transparent 40% 70%,#e7f3ff47);
   box-shadow: inset 0 var(--pet-rim) 1px #fff, inset 0 calc(-1 * var(--pet-rim)) 1px #e9f6ffed,
@@ -343,3 +343,14 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
   background-color: var(--pet-wall); opacity: min(1, calc(3 * var(--pet-depth)));
 }
 #dogRoom .petActions button svg, #dogRoom footer button svg { position: relative; }
+#dogRoom { --face-x: 0; --face-y: 0; }
+#dogRoom .petFace { pointer-events: auto; padding: .38em .8em; border-radius: 2em; background: #ffffff40; font-size: .88em; }
+#dogRoom.light .petFace { background: #fff9; box-shadow: 0 1px 5px #17345120; }
+#dogRoom .petFace[aria-pressed=true] { background: #19785c; color: white; }
+#dogRoom .petActions, #dogRoom footer {
+  translate: calc(var(--face-x) * var(--w) * .022) calc(var(--face-y) * var(--w) * -.016);
+}
+#dogRoom .petMovie { translate: calc(var(--face-x) * var(--w) * -.009) calc(var(--face-y) * var(--w) * .012); }
+#dogRoom.light .adaptiveInk image { filter: brightness(.25); }
+#dogRoom svg[data-glyph=phone], #dogRoom svg[data-glyph=messages] { background-color: rgb(114 227 156 / var(--pet-tint)); }
+#dogRoom svg[data-glyph=music] { background-color: rgb(249 151 188 / var(--pet-tint)); }
