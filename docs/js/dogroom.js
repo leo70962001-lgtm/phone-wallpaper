@@ -1,7 +1,7 @@
-import { createPetLens } from './petlens.js?v=mxpgu8aw';
-import { setupGlass } from './petglass.js?v=mxpgu8aw';
-import { apps, dock, setAppTime } from './peticons.js?v=mxpgu8aw';
-import { iconMotion } from './petmotion.js?v=mxpgu8aw';
+import { createPetLens } from './petlens.js?v=mxph8xyc';
+import { setupGlass } from './petglass.js?v=mxph8xyc';
+import { apps, dock, setAppTime } from './peticons.js?v=mxph8xyc';
+import { iconMotion } from './petmotion.js?v=mxph8xyc';
 // 直式原片只在進入互動頁時載入。桌面的透明圖集保留原本的播放位置。
 const choices = {
   joy2: '開心', meh1: '轉身', anger2: '鬧脾氣',
@@ -40,23 +40,28 @@ export function createDogRoom(phone, onChange, toggleFace) {
   phone.appendChild(panel);
   const face = panel.querySelector('.petFace');
   face.onclick = toggleFace;
+  const labels = {
+    nocam:'找不到相機', tap:'允許相機', busy:'相機忙碌', model:'追蹤載入失敗',
+    insecure:'需 HTTPS', unsupported:'瀏覽器不支援', failed:'相機重試', off:'臉部追蹤',
+  };
   let px=0, py=0, lastTick=0;
   function track(now,x,y,state,seen) {
     const active = state === 'running', loading = state === 'starting';
     const label = loading ? '啟動中…' : active ? (seen ? '追蹤中' : '尋找臉部') :
-      state === 'nocam' ? '無相機・重試' : state === 'tap' ? '允許相機' : '臉部追蹤';
+      labels[state] || '臉部追蹤';
     if (face.textContent !== label) {
       face.textContent = label;
       face.disabled = loading;
+      face.title = active ? '關閉臉部追蹤' : loading ? label : label + '，點一下開啟臉部追蹤';
       face.setAttribute('aria-pressed',String(active));
       face.setAttribute('aria-label',active ? '關閉臉部追蹤' : '開啟臉部追蹤');
     }
     if (now-lastTick < 32) return;
-    const k = 1-Math.exp(-Math.min(100,now-lastTick)*.011);
+    x=Math.max(-1,Math.min(1,x)); y=Math.max(-1,Math.min(1,y));
     lastTick=now;
     if (reduced.matches) x=y=0;
     if (Math.abs(px-x)+Math.abs(py-y)<.001) return;
-    px+=(x-px)*k; py+=(y-py)*k;
+    px=x; py=y;
     panel.style.setProperty('--face-x',px.toFixed(4));
     panel.style.setProperty('--face-y',py.toFixed(4));
     if (paused) lens();

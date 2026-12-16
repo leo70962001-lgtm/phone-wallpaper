@@ -672,10 +672,7 @@ const home = new Home({
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 const tracker = new FaceTracker($('cam'));
 const room = createDogRoom($('phone'), active => {
-  if (!active) {
-    home.el.querySelector('[data-do="ring"]').focus({ preventScroll: true });
-    if (camState === 'unknown') initCamera();
-  }
+  if (!active) home.el.querySelector('[data-do="ring"]').focus({ preventScroll: true });
 }, () => {
   if (tracker.running) {
     tracker.stop();
@@ -685,12 +682,30 @@ const room = createDogRoom($('phone'), active => {
 let camState = 'unknown';
 async function startFace() {
   if (tracker.running || camState === 'starting') return;
+  if (!isSecureContext) { camState = 'insecure'; return; }
+  if (!navigator.mediaDevices?.getUserMedia) { camState = 'unsupported'; return; }
   camState = 'starting';
-  try { await tracker.start(); camState = 'running'; }
+  try {
+    await tracker.start();
+    const stream = tracker.stream;
+    const track = stream.getVideoTracks()[0];
+    const ended = () => {
+      if (tracker.stream !== stream) return;
+      tracker.stop();
+      camState = 'nocam';
+    };
+    track.addEventListener('ended', ended, { once:true });
+    camState = 'running';
+    if (track.readyState === 'ended') ended();
+  }
   catch (err) {
+    const opened = Boolean(tracker.stream);
     tracker.stop();
-    const n = err && err.name;
-    camState = n === 'NotAllowedError' || n === 'SecurityError' ? 'tap' : 'nocam';
+    const n = err?.name;
+    camState = opened ? 'model' :
+      n === 'NotAllowedError' || n === 'SecurityError' ? 'tap' :
+      n === 'NotFoundError' || n === 'DevicesNotFoundError' ? 'nocam' :
+      n === 'NotReadableError' || n === 'AbortError' ? 'busy' : 'failed';
     if (camState === 'nocam') askGyro();
   }
 }
@@ -859,29 +874,8 @@ function adaptDpr(now) {
     perf.steps.push(Math.round(med * 10) / 10 + 'ms→' + dpr); perf.skipUntil = now + 1000;
   }
 }
-function frame() {
-  if (room.active) {
-    const now = performance.now();
-    const age = now - tracker.seen;
-    const fade = tracker.running && tracker.eye ? Math.exp(-Math.max(0,age-MOTION.faceHold)/MOTION.faceBack) : 0;
-    const axis = (value,gain,cap) => Math.tanh(deadZone(value || 0)*gain/cap)*fade;
-    room.track(now, axis(tracker.eye?.x,MOTION.gainX,MOTION.capX),
-      axis(tracker.eye?.y,MOTION.gainY,MOTION.capY), camState, Boolean(fade && age<700));
-    requestAnimationFrame(frame);
-    return;
-  }
-  clk.update(); const dt = Math.min(clk.getDelta(), 0.1); t += dt;
-  const now = performance.now();
-  adaptDpr(now);
-  animate(t);
-  // 拆開動畫
-  const target = split ? 2.6 : 1;
-  if (Math.abs(spread - target) > 1e-3) { spread += (target - spread) * (1 - Math.exp(-dt * 3.5)); placeLayers(); }
-  const sp = THREE.MathUtils.clamp((spread - 1) / 1.6, 0, 1);
-  for (const L of LAYERS) L.frame.material.opacity = 0;          // 卡片外框不畫了（使用者：「詭異的白線」）
-  $('splitHint').classList.toggle('show', split);
-  scene.background.copy(BG0).lerp(BG1, sp);
-
+// Keep one calibrated eye position across the wallpaper, desktop and dog room.
+function updateEye(now, dt) {
   const z0 = view.D0;
   let tx = 0, ty = 0, tzv = z0;
   const b0 = eyeBounds(z0);
@@ -916,6 +910,27 @@ function frame() {
     const b = eyeBounds(eye.z);
     eye.x = Math.min(Math.max(eye.x, b.xlo), b.xhi); eye.y = Math.min(Math.max(eye.y, b.ylo), b.yhi);
   }
+}
+
+function frame() {
+  clk.update(); const dt = Math.min(clk.getDelta(), 0.1); t += dt;
+  const now = performance.now();
+  updateEye(now, dt);
+  if (room.active) {
+    room.track(now, eye.x / MOTION.capX, eye.y / MOTION.capY, camState, mode === 'face');
+    requestAnimationFrame(frame);
+    return;
+  }
+  adaptDpr(now);
+  animate(t);
+  // 拆開動畫
+  const target = split ? 2.6 : 1;
+  if (Math.abs(spread - target) > 1e-3) { spread += (target - spread) * (1 - Math.exp(-dt * 3.5)); placeLayers(); }
+  const sp = THREE.MathUtils.clamp((spread - 1) / 1.6, 0, 1);
+  for (const L of LAYERS) L.frame.material.opacity = 0;          // 卡片外框不畫了（使用者：「詭異的白線」）
+  $('splitHint').classList.toggle('show', split);
+  scene.background.copy(BG0).lerp(BG1, sp);
+
   // 解鎖：3D 時鐘跟上面的日期一起往上滑出去，整個出去以後就不畫了（桌面上省下玻璃時鐘那一輪）
   const p = home.tick(dt, now, eye.x / (view.Wm * 0.6), eye.y / (view.Hm * 0.4)), lp = Math.min(1, p / 0.78), lift = lp * lp * (3 - 2 * lp);      // 時鐘先走，桌面的字才浮出來（不疊在一起）
   if (lift !== clockLift) {
@@ -948,15 +963,8 @@ tickDate();
 requestAnimationFrame(frame);
 
 if (/[?&]fakecam\b/.test(location.search)) (await import('./_fakecam.js')).installFakeCam();   // 測試：用照片假裝前鏡頭
-async function initCamera() {
-  const md = navigator.mediaDevices;
-  if (!isSecureContext || !md || !md.getUserMedia) { camState = 'nocam'; return; }
-  let devs = [];
-  try { devs = await md.enumerateDevices(); } catch (e) { /* ignore */ }
-  if (MOBILE || devs.some((d) => d.kind === 'videoinput')) startFace();
-  else camState = 'nocam';
-}
-if (!room.active) initCamera();
+// Enumerating cameras can return an empty list until permission is granted.
+startFace();
 
 // ---------------------------------------------------------------- test hooks
 window.__wall = {
