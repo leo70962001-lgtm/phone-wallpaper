@@ -5,14 +5,15 @@
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
 // 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
-import { FaceTracker } from './face.js?v=mxmzbwqy';
-import { GlassClock, loadClockFont } from './clock.js?v=mxmzbwqy';
-import { makeWater } from './water.js?v=mxmzbwqy';
-import { makePetals } from './petals.js?v=mxmzbwqy';
-import { makeClockShadow } from './clockshadow.js?v=mxmzbwqy';
-import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mxmzbwqy';
-import { Home } from './home.js?v=mxmzbwqy';
-import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mxmzbwqy';
+import { FaceTracker } from './face.js?v=mxpdre3p';
+import { GlassClock, loadClockFont } from './clock.js?v=mxpdre3p';
+import { makeWater } from './water.js?v=mxpdre3p';
+import { makePetals } from './petals.js?v=mxpdre3p';
+import { makeClockShadow } from './clockshadow.js?v=mxpdre3p';
+import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mxpdre3p';
+import { CLOCK_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxpdre3p';
+import { Home } from './home.js?v=mxpdre3p';
+import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mxpdre3p';
 
 const $ = (id) => document.getElementById(id);
 // 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
@@ -250,6 +251,7 @@ float swEnv(float p) { return p < .35 ? 1. - pow(1. - p / .35, 2.) : pow(1. - (p
   clock.text = '';                                   // ramp／編排可能換了 → 重排
   // 玻璃設定：這張的預設（＝參考圖的玻璃）＋使用者在「玻璃設定」調過的（存在 localStorage，每張分開）
   glassBase = {
+    attenuationDistance: clock.mat.attenuationDistance,
     transmission: clock.mat.transmission, roughness: clock.mat.roughness, thickness: clock.mat.thickness,
     envMapIntensity: clock.mat.envMapIntensity, iridescence: clock.mat.iridescence, dispersion: clock.mat.dispersion,
     depth: S.clock.shape?.depth ?? GLASS_SHAPE.depth, bevel: S.clock.shape?.bevel ?? GLASS_SHAPE.bevel,
@@ -257,6 +259,7 @@ float swEnv(float p) { return p < .35 ? 1. - pow(1. - p / .35, 2.) : pow(1. - (p
   };
   try { glassUser = JSON.parse(localStorage.getItem(glassKey(idx)) || '{}'); } catch (e) { glassUser = {}; }
   applyGlass(false);
+  if (gp.classList.contains('open')) syncGlassPanel();
   if (S.petals) petals = makePetals(scene, S.petals);
   // 時鐘投在牆上的影子（只在陽光照到的地方）
   if (S.clockShadow) cshadow = makeClockShadow(scene, clock, await tex(S.clockShadow.mask), S.clockShadow);
@@ -360,7 +363,9 @@ function eyeBounds(ez) {
 // 柔性夾住：中間原封不動，靠近邊界的那一段（knee）才慢慢收住，永遠不超過
 function softRange(t, lo, hi) {
   if (!(hi > lo)) return (lo + hi) / 2 || 0;
-  const pad = (hi - lo) * 0.02; lo += pad; hi -= pad;
+  // 單側限制的另一端是無窮大，不能拿無窮大的區間算留白。
+  const pad = Number.isFinite(hi - lo) ? (hi - lo) * 0.02 : 0;
+  lo += pad; hi -= pad;
   const m = Math.min((hi - lo) * 0.3, 0.03);                 // knee 寬度（最多 3 cm）
   if (t > hi - m) return hi - m + m * Math.tanh((t - (hi - m)) / m);
   if (t < lo + m) return lo + m - m * Math.tanh((lo + m - t) / m);
@@ -603,16 +608,19 @@ function applyGlass(refit = true) {
 }
 const gp = document.createElement('div');
 gp.id = 'glassPanel';
+gp.inert = true;
 gp.innerHTML = `<div class="gsheet">
-  <div class="gtitle">玻璃設定<span>這張桌布</span></div>
+  <div class="gtitle">時鐘玻璃<span>這張桌布</span><button type="button" id="toHomeGlass">桌面玻璃 ›</button></div>
+  ${styleButtons(CLOCK_STYLES)}
   ${GLASS_UI.map(([k, name, lo, hi, st]) => `<label class="grow"><span>${name}</span><input type="range" data-k="${k}" min="${lo}" max="${hi}" step="${st}"><b data-v="${k}"></b></label>`).join('')}
   <div class="gtints">${TINTS.map(([n, c]) => `<button type="button" data-tint="${c || ''}" style="--c:${c || 'transparent'}">${n}</button>`).join('')}</div>
-  <div class="genv"><span>反光</span><button type="button" data-env="sky">天空</button><button type="button" data-env="studio">攝影棚（白背景看得清楚）</button></div>
+  <div class="genv"><span>反光</span><button type="button" data-env="sky">天空</button><button type="button" data-env="studio" title="適合明亮背景">攝影棚</button></div>
   <div class="gbtns"><button type="button" id="gReset">重設（照參考圖）</button><button type="button" id="gDone" class="pri">完成</button></div>
 </div>`;
 $('phone').appendChild(gp);
 function syncGlassPanel() {
   const g = { ...glassBase, ...glassUser };
+  markStyle(gp, CLOCK_STYLES, g);
   gp.querySelectorAll('input[data-k]').forEach((el) => { el.value = g[el.dataset.k]; });
   gp.querySelectorAll('b[data-v]').forEach((el) => { const v = g[el.dataset.v]; el.textContent = Math.abs(v) < 0.2 && v !== 0 ? v.toFixed(3) : v.toFixed(2); });
   gp.querySelectorAll('[data-tint]').forEach((el) => el.classList.toggle('on', (el.dataset.tint || null) === (glassUser.tint || null)));
@@ -625,14 +633,27 @@ gp.addEventListener('input', (e) => {
 });
 gp.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.env) { glassUser.env = b.dataset.env; applyGlass(); }
+  if (b.dataset.style) {
+    const { tint } = glassUser;
+    glassUser = { ...CLOCK_STYLES[b.dataset.style] };
+    if (tint) glassUser.tint = tint;
+    applyGlass();
+  }
+  else if (b.dataset.env) { glassUser.env = b.dataset.env; applyGlass(); }
   else if (b.dataset.tint != null && b.closest('.gtints')) { if (b.dataset.tint) glassUser.tint = b.dataset.tint; else delete glassUser.tint; applyGlass(); }
   else if (b.id === 'gReset') { glassUser = {}; applyGlass(); }
-  else if (b.id === 'gDone') { gp.classList.remove('open'); return; }
+  else if (b.id === 'gDone') { closeGlass(); return; }
+  else if (b.id === 'toHomeGlass') { closeGlass(); home.go(1); home.openSettings(); return; }
   syncGlassPanel(); saveGlass();
 });
 gp.addEventListener('pointerdown', (e) => e.stopPropagation());
-const openGlass = () => { openPicker(false); home.go(0); syncGlassPanel(); gp.classList.add('open'); };     // 時鐘在鎖定畫面 → 先回去才看得到
+const quickGlass = $('quickGlass');
+function closeGlass() { gp.classList.remove('open'); gp.inert = true; quickGlass.hidden = false; }
+function openGlass() {
+  openPicker(false); home.go(0); syncGlassPanel();
+  quickGlass.hidden = true; gp.inert = false; gp.classList.add('open');
+}
+quickGlass.addEventListener('click', openGlass);
 $('glassBtn').addEventListener('click', openGlass);
 
 // ---------------------------------------------------------------- 桌面那一頁（home.js）
@@ -663,6 +684,7 @@ const drag = { x: 0, y: 0, active: false, last: -1e9 };
 let pressT = 0, pressTimer = 0, split = false;
 // 手勢（鎖定畫面的畫布跟桌面那一層共用）：往上滑＝進桌面、桌面往下滑＝回鎖定畫面（跟著手指走），左右快速滑＝換桌布，其他方向的拖曳＝轉角度，長按＝選單
 function down(e) {
+  if (!gp.inert) { closeGlass(); return; }
   if (e.button > 0) return;
   drag.active = true; drag.axis = ''; drag.px = e.clientX; drag.py = e.clientY; drag.moved = 0; drag.el = e.currentTarget; drag.id = e.pointerId;
   drag.card = !!e.target.closest?.('#stack');
@@ -712,6 +734,7 @@ for (const el of [canvas, home.el]) {
 }
 home.el.addEventListener('click', (e) => { if (performance.now() - (home.eat || -1e9) < 350) { e.stopPropagation(); e.preventDefault(); } }, true);   // 滑動／長按之後的那一下不算點
 addEventListener('wheel', (e) => {
+  if (!gp.inert) return;
   if (e.target.closest?.('#picker, #glassPanel, #homeSheet, #ed') || Math.abs(e.deltaY) < 8) return;
   if (e.deltaY > 0 && !home.on) home.go(1); else if (e.deltaY < 0 && home.on) home.go(0);
 }, { passive: true });
@@ -721,6 +744,7 @@ addEventListener('pointerdown', function first() {
   if (camState !== 'tap') removeEventListener('pointerdown', first);
 });
 addEventListener('keydown', (e) => {
+  if (!gp.inert) { if (e.key === 'Escape') closeGlass(); return; }
   if (e.target.matches?.('input')) return;                            // 滑桿的方向鍵是調數值
   if (e.key === 'ArrowRight') switchScene(sceneIdx + 1, 1);
   else if (e.key === 'ArrowLeft') switchScene(sceneIdx - 1, -1);
@@ -868,6 +892,7 @@ function frame() {
   // 解鎖：3D 時鐘跟上面的日期一起往上滑出去，整個出去以後就不畫了（桌面上省下玻璃時鐘那一輪）
   const p = home.tick(dt, now, eye.x / (view.Wm * 0.6), eye.y / (view.Hm * 0.4)), lp = Math.min(1, p / 0.78), lift = lp * lp * (3 - 2 * lp);      // 時鐘先走，桌面的字才浮出來（不疊在一起）
   if (lift !== clockLift) {
+    quickGlass.hidden = p > .02 || !gp.inert;
     clockLift = lift; placeClockDepth();
     $('ui').style.transform = `translateY(${(-lift * view.h * 0.3).toFixed(1)}px)`; $('ui').style.opacity = Math.max(0, 1 - p * 1.8);
   }
@@ -886,7 +911,8 @@ renderStrip();
 const want = (location.hash.slice(1) || new URLSearchParams(location.search).get('s') || (() => { try { return localStorage.getItem('wall.scene'); } catch (e) { return null; } })() || '').trim();
 await buildScene(Math.max(0, SCENES.findIndex((c) => c.id === want)));
 markPicker();
-if (/[?&]ui=home\b/.test(location.search)) home.go(1, true); else home.showTip();
+if (/[?&]ui=home\b/.test(location.search)) home.go(1, true);
+else { quickGlass.hidden = false; home.showTip(); }
 addEventListener('resize', layout);
 addEventListener('hashchange', () => { const i = SCENES.findIndex((c) => c.id === location.hash.slice(1)); if (i >= 0 && i !== sceneIdx) switchScene(i, i > sceneIdx ? 1 : -1); });
 tickDate();

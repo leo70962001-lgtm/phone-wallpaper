@@ -86,8 +86,19 @@ export class RingDog {
     let k;
     if (this.pokes.length >= 5) { k = 'anger1'; this.pokes = []; }
     else { const w = { ...POKE }; delete w[this.lastPoke]; delete w[this.cur.k]; k = pick(w); }
-    if (this.busy) return; this.busy = true; this.lastPoke = k;
-    try { await this.load(k); this.play(k, { fade: true }); } catch (e) { /* 沒網路 */ } finally { this.busy = false; }
+    // 載入中仍要記住第 5 下，避免較慢的圖集讓連點反應消失。
+    if (this.busy) { if (k === 'anger1') this.pendingAnger = true; return; }
+    this.busy = true;
+    try {
+      do {
+        this.pendingAnger = false;
+        try {
+          await this.load(k);
+          if (!this.pendingAnger) { this.lastPoke = k; this.play(k, { fade: true }); }
+        } catch (e) { /* 沒網路 */ }
+        k = 'anger1';
+      } while (this.pendingAnger);
+    } finally { this.busy = false; }
   }
   // 每一格：dt 秒；see = 看得到嗎；ex, ey = 眼睛的位置（-1…1）→ 狗跟環錯開一點點
   tick(dt, see, ex = 0, ey = 0) {

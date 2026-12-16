@@ -99,6 +99,18 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
   color: #fff; font-style: normal; display: grid; place-items: center; font-size: 1.05em; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .7); }
 
 /* 玻璃設定面板（下方玻璃面板，上面的桌布即時變） */
+#quickGlass:not([hidden]) { position: absolute; z-index: 1; right: 5%; bottom: max(3%, env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: .4em; padding: .75em 1em; border-radius: 99px; cursor: pointer;
+  color: white; background: rgba(18,26,36,.46); border: 1px solid #ffffff70; box-shadow: 0 3px 14px #0002;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font: 600 calc(var(--w) * .033) / 1.2 system-ui,sans-serif; }
+#quickGlass svg { width: 1.3em; height: 1.3em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.gtitle button { float: right; padding: .2em 0 .4em .8em; border: none; background: none; font: inherit; font-size: .86em; color: white; cursor: pointer; }
+.glassStyles { display: grid; grid-template-columns: repeat(4,1fr); gap: .32em; margin: .65em 0 .85em; }
+.glassStyles button { font: inherit; font-weight: 600; cursor: pointer; color: #fff; background: #ffffff1f;
+  border: 1px solid #ffffff36; padding: .66em 0; border-radius: .9em; }
+.glassStyles button[aria-pressed=true] { color: #144c89; background: white; }
+.gsheet { max-height: calc(var(--h) * .61); overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; box-sizing: border-box; }
+.gsheet input[type=range] { touch-action: none; min-width: 0; margin: .28em 0; }
 #glassPanel { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; pointer-events: none; }
 #glassPanel .gsheet { margin: 0 3% 3%; padding: 4% 5% 4.5%; border-radius: calc(var(--w) * .06); color: #fff;
   background: rgba(20, 24, 30, .55); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
@@ -111,9 +123,10 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 .grow { display: grid; grid-template-columns: 4.6em 1fr 3.4em; align-items: center; gap: .5em; margin: .18em 0; }
 .grow input { width: 100%; accent-color: #fff; }
 .grow b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; opacity: .85; }
-.gtints { display: flex; gap: .4em; flex-wrap: wrap; margin: .6em 0 .2em; }
-.gtints button { flex: 1; min-width: 3.6em; padding: .45em .2em; border: 0; border-radius: 999px; font: inherit; color: #fff; cursor: pointer;
-  background: linear-gradient(90deg, var(--c), var(--c)) , rgba(255, 255, 255, .14); background-size: .9em .9em; background-repeat: no-repeat; background-position: .55em 50%; padding-left: 1.6em; }
+.gtints { display: grid; grid-template-columns: repeat(6,1fr); gap: .28em; margin: .6em 0 .2em; }
+.gtints button { display: flex; align-items: center; justify-content: center; gap: .22em; white-space: nowrap;
+  padding: .65em 0; border: 0; border-radius: 999px; font: inherit; font-size: .9em; color: #fff; cursor: pointer; background: #ffffff24; }
+.gtints button:not([data-tint=""])::before { content: ''; width: .8em; height: .8em; background: var(--c); border-radius: 50%; }
 .gtints button.on { box-shadow: inset 0 0 0 2px #fff; }
 .gbtns { display: flex; gap: 4%; margin-top: .7em; }
 .gbtns button { flex: 1; padding: .6em; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .18); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
@@ -204,6 +217,9 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 #dock .app { position: absolute; top: calc(var(--u) * 29.500); width: calc(var(--u) * 124); } #dock .app:nth-child(1) { left: calc(var(--u) * 30); } #dock .app:nth-child(2) { left: calc(var(--u) * 195); }
 #dock .app:nth-child(3) { left: calc(var(--u) * 361); } #dock .app:nth-child(4) { left: calc(var(--u) * 526); } #dock .app:nth-child(5) { left: calc(var(--u) * 692); }
 /* 圓環裡的柴犬（shiba.js）：100 單位 = 圓環圖示的寬；.dIn = 環的洞（畫在環下面），.dUp = 上緣那一段（畫在環上面，頭跟尾巴探出來） */
+#dock .app.dog { scale: 1.5; }
+#dock .app:nth-child(2) { left: calc(var(--u) * 180); }
+#dock .app:nth-child(4) { left: calc(var(--u) * 541); }
 .dog span { position: absolute; display: block; pointer-events: none; } .dog canvas { position: absolute; display: block; opacity: 0; transition: opacity .35s; will-change: transform; } .dog.ready canvas { opacity: 1; }
 .dog svg { position: relative; } .dIn { left: 8%; top: 8%; width: 84%; height: 84%; border-radius: 50%; overflow: hidden; } .dIn canvas { left: -9.524%; top: -21.429%; width: 119.048%; height: 130.952%; }
 .dUp { left: 0; top: -10%; width: 100%; height: 110%; -webkit-mask: conic-gradient(from -64deg at 50% 54.545%, transparent, #000 5deg 81deg, transparent 86deg); mask: conic-gradient(from -64deg at 50% 54.545%, transparent, #000 5deg 81deg, transparent 86deg); }

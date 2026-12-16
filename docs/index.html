@@ -17,7 +17,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=mxpdre3p">
 <script type="importmap">
 {
   "imports": {
@@ -38,6 +38,9 @@
     <div id="lunar"></div>
   </div>
   <div id="sceneName" aria-live="polite"></div>
+  <button type="button" id="quickGlass" aria-controls="glassPanel" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>玻璃質感
+  </button>
   <div id="splitHint">拆開圖層中・長按 → 再按「拆開圖層」合起來</div>
   <!-- 長按畫面才出現：換桌布＋拆開圖層 -->
   <div id="picker">
@@ -48,6 +51,6 @@
   </div>
   <video id="cam" playsinline muted></video>
 </div>
-<script type="module" src="js/main.js?v=mxmzbwqy"></script>
+<script type="module" src="js/main.js?v=mxpdre3p"></script>
 </body>
 </html>

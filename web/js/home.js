@@ -5,6 +5,7 @@
 import { HomeGlass } from './homeglass.js';
 import { ICONS, GLYPH, weatherGlyph } from './homeicons.js';
 import { RingDog } from './shiba.js';
+import { HOME_STYLES, styleButtons, markStyle } from './glasspresets.js';
 
 // 兩個時鐘可以選的城市：[名稱, 時區, 緯度, 經度]
 const CITIES = [
@@ -77,12 +78,19 @@ export class Home {
     const sh = this.sheet = document.createElement('div'); sh.id = 'homeSheet';
     sh.innerHTML = '<div class="gsheet"></div>'; this.phone.appendChild(sh);
     sh.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === sh) this.closeSheet(); });
-    sh.addEventListener('input', (e) => { const k = e.target.dataset.k; if (!k) return; this.glass.set[k] = +e.target.value; e.target.nextElementSibling.textContent = (+e.target.value).toFixed(2); ls.set('homeglass', this.glass.set); });
+    sh.addEventListener('input', (e) => {
+      const k = e.target.dataset.k; if (!k) return;
+      this.glass.set[k] = +e.target.value; e.target.nextElementSibling.textContent = (+e.target.value).toFixed(2);
+      markStyle(sh, HOME_STYLES, this.glass.set); ls.set('homeglass', this.glass.set);
+    });
     sh.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.side) this.openCity(+b.dataset.side);
       else if (b.dataset.name) { this.city[this.side] = CITIES.find((c) => c[0] === b.dataset.name); ls.set('cities', this.city.map((c) => c[0])); this.wx[this.side] = null; this.tickTime(true); this.weather(this.side); this.openCity(this.side); }
-      else if (b.dataset.act === 'reset') { for (const [k] of GSET) this.glass.set[k] = 1; ls.set('homeglass', {}); this.openSettings(); }
+      else if (b.dataset.style || b.dataset.act === 'reset') {
+        Object.assign(this.glass.set, HOME_STYLES[b.dataset.style || '液態玻璃']);
+        ls.set('homeglass', this.glass.set); this.openSettings();
+      }
       else if (b.dataset.act === 'lockglass') { this.closeSheet(); this.act.lockGlass(); }
       else this.closeSheet();
     });
@@ -133,9 +141,11 @@ export class Home {
   openSettings() {
     const g = this.glass.set;
     this.sheet.firstChild.innerHTML = `<div class="gtitle">桌面玻璃<span>Dock、資料夾、時鐘</span></div>
+      ${styleButtons(HOME_STYLES)}
       ${GSET.map(([k, n, lo, hi, st]) => `<label class="grow"><span>${n}</span><input type="range" data-k="${k}" min="${lo}" max="${hi}" step="${st}" value="${g[k]}"><b>${(+g[k]).toFixed(2)}</b></label>`).join('')}
       <div class="seg"><button type="button" data-side="0">左邊 · ${this.city[0][0]}</button><button type="button" data-side="1">右邊 · ${this.city[1][0]}</button><button type="button" data-act="lockglass">鎖定畫面的玻璃</button></div>
       <div class="gbtns"><button type="button" data-act="reset">重設（照參考圖）</button><button type="button" class="pri" data-act="done">完成</button></div>`;
+    markStyle(this.sheet, HOME_STYLES, g);
     this.sheet.classList.add('open');
   }
   closeSheet() { this.sheet.classList.remove('open'); }
