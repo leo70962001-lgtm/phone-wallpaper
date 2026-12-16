@@ -117,7 +117,7 @@ export class Home {
     else if (id === 'eyes') this.toast(a.recenter());
     else if (id === 'city') this.openCity(this.side || 0);
     else if (id === 'view') { this.setHidden(true); this.toast('點一下畫面回桌面'); }
-    else if (id === 'ring') this.dog.poke();
+    else if (id === 'ring') a.playDog();
     else if (id === 'share') this.share();
     else if (id === 'phone' || id === 'message') { if (this.mobile) location.href = id === 'phone' ? 'tel:' : 'sms:'; else this.toast(id === 'phone' ? '在手機上按會打開電話' : '在手機上按會打開訊息'); }
   }

@@ -5,15 +5,16 @@
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
 // 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
-import { FaceTracker } from './face.js?v=mxpdre3p';
-import { GlassClock, loadClockFont } from './clock.js?v=mxpdre3p';
-import { makeWater } from './water.js?v=mxpdre3p';
-import { makePetals } from './petals.js?v=mxpdre3p';
-import { makeClockShadow } from './clockshadow.js?v=mxpdre3p';
-import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mxpdre3p';
-import { CLOCK_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxpdre3p';
-import { Home } from './home.js?v=mxpdre3p';
-import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mxpdre3p';
+import { FaceTracker } from './face.js?v=mxpgmrn6';
+import { GlassClock, loadClockFont } from './clock.js?v=mxpgmrn6';
+import { makeWater } from './water.js?v=mxpgmrn6';
+import { makePetals } from './petals.js?v=mxpgmrn6';
+import { makeClockShadow } from './clockshadow.js?v=mxpgmrn6';
+import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mxpgmrn6';
+import { CLOCK_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxpgmrn6';
+import { createDogRoom } from './dogroom.js?v=mxpgmrn6';
+import { Home } from './home.js?v=mxpgmrn6';
+import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mxpgmrn6';
 
 const $ = (id) => document.getElementById(id);
 // 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
@@ -660,6 +661,7 @@ $('glassBtn').addEventListener('click', openGlass);
 const home = new Home({
   phone: $('phone'), renderer, scenes: SCENES, lunarText, mobile: matchMedia('(pointer: coarse)').matches,
   act: {
+    playDog: () => room.open(),
     scene: (i) => { if (i !== sceneIdx) switchScene(i, i > sceneIdx ? 1 : -1); }, picker: () => openPicker(true), lockGlass: () => openGlass(), upload: (cam) => pickFile(cam),
     split: () => { setSplit(!split); markPicker(); return split; }, layers: () => LAYERS.length,
     recenter: () => { if (tracker.running) { tracker.recenter(); return '已經把現在的位置當成正中'; } startFace(); return MOBILE ? '看不到臉，改用手機的傾斜' : '沒有相機，改用滑鼠'; },
@@ -669,6 +671,13 @@ const home = new Home({
 // ---------------------------------------------------------------- 輸入：臉（自動開）／拖曳／滑鼠／陀螺儀 — 全部不顯示
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 const tracker = new FaceTracker($('cam'));
+const room = createDogRoom($('phone'), active => {
+  tracker.suspended = active;
+  if (!active) {
+    home.el.querySelector('[data-do="ring"]').focus({ preventScroll: true });
+    if (camState === 'unknown') initCamera();
+  }
+});
 let camState = 'unknown';
 async function startFace() {
   if (tracker.running || camState === 'starting') return;
@@ -734,16 +743,19 @@ for (const el of [canvas, home.el]) {
 }
 home.el.addEventListener('click', (e) => { if (performance.now() - (home.eat || -1e9) < 350) { e.stopPropagation(); e.preventDefault(); } }, true);   // 滑動／長按之後的那一下不算點
 addEventListener('wheel', (e) => {
+  if (room.active) return;
   if (!gp.inert) return;
   if (e.target.closest?.('#picker, #glassPanel, #homeSheet, #ed') || Math.abs(e.deltaY) < 8) return;
   if (e.deltaY > 0 && !home.on) home.go(1); else if (e.deltaY < 0 && home.on) home.go(0);
 }, { passive: true });
 addEventListener('pointerdown', function first() {
+  if (room.active) return;
   askGyro();
   if (camState === 'tap') startFace();
   if (camState !== 'tap') removeEventListener('pointerdown', first);
 });
 addEventListener('keydown', (e) => {
+  if (room.active) return;
   if (!gp.inert) { if (e.key === 'Escape') closeGlass(); return; }
   if (e.target.matches?.('input')) return;                            // 滑桿的方向鍵是調數值
   if (e.key === 'ArrowRight') switchScene(sceneIdx + 1, 1);
@@ -843,6 +855,7 @@ function adaptDpr(now) {
   }
 }
 function frame() {
+  if (room.active) { requestAnimationFrame(frame); return; }
   clk.update(); const dt = Math.min(clk.getDelta(), 0.1); t += dt;
   const now = performance.now();
   adaptDpr(now);
@@ -911,22 +924,25 @@ renderStrip();
 const want = (location.hash.slice(1) || new URLSearchParams(location.search).get('s') || (() => { try { return localStorage.getItem('wall.scene'); } catch (e) { return null; } })() || '').trim();
 await buildScene(Math.max(0, SCENES.findIndex((c) => c.id === want)));
 markPicker();
-if (/[?&]ui=home\b/.test(location.search)) home.go(1, true);
+const startPage = new URLSearchParams(location.search).get('ui');
+if (startPage === 'home' || startPage === 'shiba') home.go(1, true);
 else { quickGlass.hidden = false; home.showTip(); }
+if (startPage === 'shiba') room.open();
 addEventListener('resize', layout);
 addEventListener('hashchange', () => { const i = SCENES.findIndex((c) => c.id === location.hash.slice(1)); if (i >= 0 && i !== sceneIdx) switchScene(i, i > sceneIdx ? 1 : -1); });
 tickDate();
 requestAnimationFrame(frame);
 
 if (/[?&]fakecam\b/.test(location.search)) (await import('./_fakecam.js')).installFakeCam();   // 測試：用照片假裝前鏡頭
-(async () => {
+async function initCamera() {
   const md = navigator.mediaDevices;
   if (!isSecureContext || !md || !md.getUserMedia) { camState = 'nocam'; return; }
   let devs = [];
   try { devs = await md.enumerateDevices(); } catch (e) { /* ignore */ }
   if (MOBILE || devs.some((d) => d.kind === 'videoinput')) startFace();
   else camState = 'nocam';
-})();
+}
+if (!room.active) initCamera();
 
 // ---------------------------------------------------------------- test hooks
 window.__wall = {

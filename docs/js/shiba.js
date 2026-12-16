@@ -10,6 +10,8 @@ const BASE = './assets/shiba/', V = new URL(import.meta.url).search;      // 發
 const IDLE = { idle1: 3, idle2: 2 };
 //        平常  早上  深夜   下一個比較會接的
 const ACT = {
+  beg:     [3,   3,   1],   // 坐起來舉雙爪
+  howl:    [2,   1,   2],   // 仰頭長嚎
   joy2:    [3,   3,   1],   // 開心踏步、跳一下
   fun1:    [3,   3,   1],   // 坐下揮手
   fun2:    [3,   6,   1.5], // 伸懶腰、甩頭
@@ -28,7 +30,7 @@ const pick = (w) => { const e = Object.entries(w).filter((x) => x[1] > 0); let r
 
 export class RingDog {
   constructor(btn, ringSvg) {
-    this.btn = btn; btn.classList.add('dog'); btn.setAttribute('aria-label', '柴犬，點一下跟牠玩');
+    this.btn = btn; btn.classList.add('dog'); btn.setAttribute('aria-label', '開啟柴犬互動頁');
     btn.innerHTML = `<span class="dIn"><canvas></canvas></span>${ringSvg}<span class="dUp"><canvas></canvas></span><span class="dZ" aria-hidden="true"><i>z</i><i>z</i><i>z</i></span>`;
     this.cv = [...btn.querySelectorAll('canvas')]; this.cx = this.cv.map((c) => c.getContext('2d'));
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;

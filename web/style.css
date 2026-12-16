@@ -241,3 +241,105 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 #homeSheet.open .gsheet { transform: none; visibility: visible; transition-delay: 0s; }
 .seg { display: flex; gap: .4em; margin: .6em 0; } .cgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4em; margin: .4em 0 .2em; }
 .seg button, .cgrid button { flex: 1; padding: .55em .3em; border: 0; border-radius: 99px; background: rgba(255, 255, 255, .15); color: #fff; font: inherit; white-space: nowrap; cursor: pointer; } .seg .on, .cgrid .on { background: #fff; color: #1d6fd0; }
+
+/* 柴犬小屋沿用桌布可視範圍，桌機也維持直式。 */
+#dogRoom { position: fixed; inset: 0; width: var(--w); height: var(--h); max-width: none; max-height: none;
+  padding: 0; margin: auto; border: 0; background: #2367dd; color: white; overflow: hidden;
+  font: 600 calc(var(--w) * .038)/1.3 system-ui,"Microsoft JhengHei",sans-serif; }
+#dogRoom::backdrop { background: transparent; }
+.framed #dogRoom { border-radius: 36px; }
+#dogRoom button { color: inherit; cursor: pointer; border: 0; font: inherit; padding: 0; touch-action: manipulation; }
+#dogRoom .playField { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; }
+#dogRoom .petMovie { position: absolute; right: 0; width: min(var(--w), calc(var(--h) * .50)); height: auto; bottom: 1%; pointer-events: none;
+  background-size: cover; filter: drop-shadow(0 6px 9px #28130438); }
+.petHeart { position: absolute; pointer-events: none; opacity: 0; color: #e95040; font-size: 2.5em; text-shadow: 0 1px 4px #fff; }
+#dogRoom header, #dogRoom time, #dogRoom strong { font-size: .94em; font-weight: 600; }
+#dogRoom header { position: absolute; inset: max(2.4%,env(safe-area-inset-top)) 7% auto; display: flex; align-items: center; justify-content: space-between; text-shadow: 0 1px 5px #00145591; pointer-events: none; }
+#dogRoom small { font-size: .93em; padding: .28em .82em; border-radius: 2em; background: #081d6055; }
+#dogRoom time { font-variant-numeric: tabular-nums; }
+#dogRoom .petActions:not([hidden]), #dogRoom footer { position: absolute; left: 4%; right: 4%; display: grid; grid-template-columns: repeat(4,1fr); pointer-events: none; }
+#dogRoom .petActions { top: max(8%,calc(env(safe-area-inset-top) + 2.7em)); row-gap: calc(var(--h) * .026); }
+#dogRoom .petActions svg text { text-shadow: none; }
+#dogRoom footer { bottom: max(2.3%,env(safe-area-inset-bottom)); }
+
+#dogRoom .petActions button, #dogRoom footer button { --tile: #2586ff; display: grid; justify-items: center; gap: .38em; align-content: start; background: none; pointer-events: auto; justify-self: center; width: 82%; color: white; font-size: .83em; font-weight: 500; text-shadow: 0 1px 4px #001742, 0 0 8px #0d254887; }
+#dogRoom svg { display: block; box-sizing: border-box; width: min(calc(var(--w) * .165),calc(var(--h) * .078)); aspect-ratio: 1; padding: 2.4%; fill: none; stroke: white; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#dogRoom button svg { padding: calc(var(--w) * .029); border-radius: 25%; box-shadow: 0 3px 7px #08235f33,inset 0 1px 1px #ffffff87;
+  background: linear-gradient(150deg,#ffffff38,#ffffff00 55%,#0003),var(--tile); transition: transform .16s,opacity .2s; }
+#dogRoom .petEffect { stroke: #663715; stroke-width: 1.35; }
+#dogRoom .petActions button { -webkit-tap-highlight-color: transparent; }
+#dogRoom .petActions button svg { padding: 0; stroke: none; transition: none; }
+#dogRoom.light header { color: #232733; text-shadow: none; }
+#dogRoom.light small { background: #fff9; }
+#dogRoom .petActions button { font-size: .78em; white-space: nowrap; width: 100%; text-shadow: 0 1px 4px #222b,0 1px 9px #2228; }
+#dogRoom footer button svg { padding: 0; stroke: none; }
+#dogRoom footer .stopped svg { opacity: .55; }
+
+#dogRoom .petEffect { position: absolute; width: 3.8em; pointer-events: none; filter: drop-shadow(0 3px 5px #39241750); }
+
+#dogRoom button:focus-visible { outline: 2px solid white; border-radius: .8em; }
+#dogRoom button:disabled { opacity: .55; }
+
+/* Each symbol sits under the same curved clear cover, including the Dock. */
+#dogRoom .petActions button, #dogRoom footer button {
+  --glass-size: min(calc(var(--w) * .165),calc(var(--h) * .078));
+  --lift: calc(var(--glass-size) * .06 * var(--pet-depth));
+  position: relative;
+}
+#dogRoom .petActions button svg, #dogRoom footer button svg {
+  width: var(--glass-size);
+  border-radius: 28%;
+  background: rgb(239 247 255 / var(--pet-tint));
+  -webkit-backdrop-filter: saturate(1.25) blur(var(--pet-frost));
+  backdrop-filter: saturate(1.25) blur(var(--pet-frost));
+  box-shadow: 0 var(--lift) 1px rgb(45 68 98 / calc(.48 * var(--pet-depth))),
+    0 calc(1.5 * var(--lift)) calc(1.5 * var(--lift)) rgb(12 34 65 / calc(.32 * var(--pet-depth))),
+    var(--lift) calc(3px + var(--lift)) calc(7px + var(--lift)) #1428472e,
+    inset 0 0 0 var(--pet-rim) #1c355224,
+    inset 0 0 calc(3 * var(--pet-rim)) var(--pet-rim) #17345147;
+  outline: none;
+}
+#dogRoom button svg > :not(defs) { opacity: var(--pet-ink); }
+#dogRoom :is(.petActions,footer) button::before,
+#dogRoom :is(.petActions,footer) button::after {
+  content: ""; pointer-events: none; position: absolute;
+  top: 0; left: 50%; transform: translateX(-50%);
+  width: var(--glass-size); aspect-ratio: 1; border-radius: 28%;
+}
+#dogRoom :is(.petActions,footer) button::before {
+  z-index: 1; opacity: var(--pet-depth);
+  box-shadow: inset 1px 1px 1px #fff, inset -1px -1px 2px #25406791,
+    inset -3px -5px 5px #44608659, inset 3px 5px 7px #ffffffc9;
+  background: radial-gradient(ellipse 55% 13% at 55% 94%,#c6efffcc,transparent),
+    radial-gradient(ellipse 10% 60% at 4% 50%,#ffffff94,transparent);
+}
+#dogRoom :is(.petActions,footer) button::after {
+  z-index: 2; opacity: var(--pet-shine);
+  background: radial-gradient(ellipse 68% 39% at 38% 5%,rgb(255 255 255 / calc(.84 * var(--pet-depth))),transparent 97%),
+    radial-gradient(ellipse 24% 7% at 25% 5%,#fffffff5,transparent 90%),
+    radial-gradient(ellipse 5% 26% at 96% 78%,#ffffffdb,transparent 90%),
+    linear-gradient(153deg,#fff7 0%,#ffffff15 39%,transparent 40% 70%,#e7f3ff47);
+  box-shadow: inset 0 var(--pet-rim) 1px #fff, inset 0 calc(-1 * var(--pet-rim)) 1px #e9f6ffed,
+    inset var(--pet-rim) 0 1px #fff9, inset calc(-1 * var(--pet-rim)) 0 1px #fff9;
+}
+#dogRoom .petGlass {
+  position: fixed; inset: auto 0 max(calc((100dvh - var(--h)) / 2 + 1.5 * var(--w) / 10),env(safe-area-inset-bottom)) 0;
+  margin: 0 auto; padding: 0; width: calc(var(--w) * .91); border: 1px solid #fffe; border-radius: 1.6em;
+  font: 500 calc(var(--w) * .036)/1.2 system-ui,sans-serif; color: #172334;
+  background: #f6faffed; box-shadow: 0 7px 32px #0e1a4052; backdrop-filter: blur(20px);
+}
+#dogRoom .petGlass::backdrop { background: transparent; }
+#dogRoom .petGlass form { padding: .9em 1.2em; }
+#dogRoom .petGlass form div { display: flex; justify-content: space-between; align-items: center; }
+#dogRoom .petGlass label { display: grid; grid-template-columns: 4.5em 1fr 3em; align-items: center; gap: .65em; height: min(2.9em,6vh); }
+#dogRoom .petGlass input { width: 100%; margin: 0; accent-color: #2265e5; }
+#dogRoom .petGlass output { color: #46566d; font-variant-numeric: tabular-nums; text-align: right; }
+#dogRoom .petGlass button { background: #e0eafd; color: #1052bc; padding: .65em .9em; border-radius: 2em; }
+#dogRoom .petGlass form div:first-child button { background: #2162de; color: white; }
+#dogRoom .petGlass strong { font-size: 1.18em; }
+#dogRoom .petLens {
+  position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  width: var(--glass-size); aspect-ratio: 1; border-radius: 28%; pointer-events: none;
+  background-color: var(--pet-wall); opacity: min(1, calc(3 * var(--pet-depth)));
+}
+#dogRoom .petActions button svg, #dogRoom footer button svg { position: relative; }

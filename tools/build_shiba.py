@@ -1,6 +1,6 @@
 r"""柴犬（D:\ai\shiba-phone 的 H3 動作）→ Dock 圓環裡的小圖集。
   py tools/build_shiba.py [clip ...]
-每一段：去背（底是平的淺灰：跟底色的差 → 從外面灌水，白色的胸口不會被挖掉；邊緣的底色減掉）→ 照圓環的大小裁（圓環 = 100 單位的圖示，1 單位 = q 個來源 px）→ 縮成 160×176 的格子
+每一段：去背（底是平的淺灰：跟底色的差 → 保留腿間空隙，用附近毛色還原邊緣）→ 照圓環的大小裁（圓環 = 100 單位的圖示，1 單位 = q 個來源 px）→ 縮成 160×176 的格子
 → 動得少的格子合併（同一格停久一點）→ 一張透明 WebP + 一份 manifest.json。
 格子上面比圖示多 10 單位：頭跟尾巴可以從圓環上緣探出來。
 """
@@ -8,7 +8,9 @@ import json, os, sys, cv2, numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from PIL import Image
 import imageio_ffmpeg
-SRC, HERE = r'D:\ai\shiba-phone\out', os.path.dirname(os.path.abspath(__file__))
+from shiba_matte import separate
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, '..', '..', 'shiba-phone', 'out')
 OUT = os.path.join(HERE, '..', 'web', 'assets', 'shiba')
 CW, CH, COLS, U = 160, 176, 12, 1.6                        # 格子、每列幾格、1 單位幾 px
 R_IN, R_CLIP = 40, 43.5                                    # 圓環的洞、身體裁到環的底下
@@ -28,27 +30,9 @@ def camera(key, n):
         s = (np.arange(n) - t[i]) / (t[i + 1] - t[i]); s = s * s * (3 - 2 * s); out.append(v[i] + (v[i + 1] - v[i]) * s)
     return np.stack(out, 1)
 
-def matte(f):
-    """狗的遮罩 0…1：底色是每一格自己量的（H3 的底會飄一點點）"""
-    g = cv2.GaussianBlur(f.astype(np.float32), (0, 0), 1.1)
-    bg = np.median(np.concatenate([g[:60, :60].reshape(-1, 3), g[-60:, :60].reshape(-1, 3)]), 0)
-    d = np.abs(g - bg).max(-1); core = cv2.morphologyEx((d > 7).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
-    n, l, st, _ = cv2.connectedComponentsWithStats(core); core = np.isin(l, [i for i in range(1, n) if st[i, 4] > 1500]).astype(np.uint8)
-    ff = cv2.copyMakeBorder(core, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0); cv2.floodFill(ff, np.zeros((ff.shape[0] + 2, ff.shape[1] + 2), np.uint8), (0, 0), 2)
-    m = (ff[1:-1, 1:-1] != 2).astype(np.uint8)
-    tail = np.zeros_like(m); tail[:360, 250:] = 1; tail[:470, 290:] = 1                                               # 尾巴跟背中間那個洞：那一帶沒有白毛，可以放心挖
-    n, l, st, _ = cv2.connectedComponentsWithStats(((d < np.where(tail, 8, 4)) & (m > 0)).astype(np.uint8))        # 圍在裡面的底（兩條腿中間）：跟底色一樣、而且很平
-    for i in range(1, n):
-        low, tl = st[i, 1] >= 560, tail[l == i].all()
-        if st[i, 4] > (30 if tl else 50 if low else 110) and (tl or g[l == i].std(0).max() < (1.5 if low else 1.0)): m[l == i] = 0
-    m = cv2.erode(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)), borderValue=1)        # 收掉淺灰的一圈
-    return cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.3), bg / 255
-
 def cut(rgb):
-    """premultiplied float：半透明的邊把底色減掉"""
-    a, bg = matte(rgb); f = rgb.astype(np.float32) / 255
-    fg = np.clip((f - bg * (1 - a[..., None])) / np.maximum(a[..., None], 0.35), 0, 1)
-    return np.dstack([fg * a[..., None], a])
+    color, alpha = separate(rgb)
+    return np.dstack([color * (alpha[..., None] / 255), alpha])
 
 yy, xx = np.mgrid[0:CH, 0:CW]; ux, uy = (xx + .5) / U - 50, (yy + .5) / U - 60            # 單位座標，圓心 0,0
 rr, ang = np.hypot(ux, uy), np.degrees(np.arctan2(ux, -uy))      # 角度：0 = 正上方，負 = 左
@@ -72,7 +56,11 @@ def side_cut(m, cx, cy, q):
     return bad
 
 def build(key):
-    v = frames(os.path.join(SRC, 'emo-%s.webm' % key)); n = len(v) - 1; cam = camera(key, n + 1)          # 最後一格＝第一格，不要
+    source = os.path.join(SRC, 'emo-%s.webm' % key)
+    if not os.path.isfile(source):
+        source = os.path.join(HERE, '..', 'work', 'pet', 'out', 'emo-%s.webm' % key)
+    cv2.setNumThreads(1)
+    v = frames(source); n = len(v) - 1; cam = camera(key, n + 1)          # 最後一格＝第一格，不要
     cells, cuts = [], []
     for i in range(n): c = cut(v[i]); cuts.append(side_cut(c[..., 3] * 255, *cam[i])); cells.append(cell(c, *cam[i]))
     soft = [cv2.blur(c, (3, 3)) for c in cells]; keep, hold = [0], [1]
