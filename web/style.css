@@ -354,3 +354,49 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 #dogRoom.light .adaptiveInk image { filter: brightness(.25); }
 #dogRoom svg[data-glyph=phone], #dogRoom svg[data-glyph=messages] { background-color: rgb(114 227 156 / var(--pet-tint)); }
 #dogRoom svg[data-glyph=music] { background-color: rgb(249 151 188 / var(--pet-tint)); }
+
+/* glass-phone thick glass: softbox reflection, curved bevel and bottom caustic. */
+#dogRoom .petGlass .glassMode { gap: .25em; margin: .55em 0; padding: .25em; background: #16336810; border-radius: 2em; }
+#dogRoom .petGlass .glassMode button { flex: 1; background: transparent; color: #52627b; }
+#dogRoom .petGlass .glassMode button[aria-pressed=true] { background: white; color: #1553b6; box-shadow: 0 2px 5px #24375822; }
+#dogRoom.thickGlass footer {
+  bottom: max(1.8%,env(safe-area-inset-bottom));
+  padding-block: min(1.3vh, 2.8vw);
+}
+#dogRoom.thickGlass footer::before {
+  content: ""; position: absolute; inset: 0 -1.5%; border-radius: calc(var(--w)*.092);
+  background: linear-gradient(160deg,#47607930,#09193242 67%,#79c6dd3b);
+  backdrop-filter: blur(9px) saturate(1.25); -webkit-backdrop-filter: blur(9px) saturate(1.25);
+  box-shadow: inset 0 1px 1px white,inset 1px 0 1px #fff9,inset 0 -2px 2px #b6f4ffab,
+    inset 0 5px 8px #fff3,0 6px 12px #06233c38;
+}
+#dogRoom.thickGlass footer .petLens { background: transparent; }
+#dogRoom.thickGlass :is(.petActions,footer) button svg {
+  background-color: rgb(204 228 234 / calc(var(--pet-tint)*.75));
+  box-shadow: calc(-1.25 * var(--lift)) calc(2.5 * var(--lift)) calc(2 * var(--lift) + 2px) rgb(4 20 36 / calc(.69 * var(--pet-depth))),
+    0 var(--lift) 2px #06203e40, inset 0 0 1px 1px #ffffffb8,
+    inset 0 0 calc(var(--pet-rim)*2) var(--pet-rim) #28495854;
+}
+#dogRoom.thickGlass :is(.petActions,footer) button::before {
+  background: radial-gradient(ellipse 60% 10% at 46% 98%,#89ffffee,transparent),
+    linear-gradient(115deg,#ffffff45,transparent 33% 70%,#23365224);
+  box-shadow: inset 1px 1px 1px #fffc,inset -1px -1px 1px #c5ecff,
+    inset 0 -3px 4px #79efffa8,inset 0 4px 5px #14283f52;
+}
+#dogRoom.thickGlass :is(.petActions,footer) button::after {
+  --reflection-y: calc(12% - 4% * var(--face-y));
+  --reflection-x: calc(50% + 6% * var(--face-x));
+  background:
+    radial-gradient(ellipse 8% 9% at 12% 90%,white,transparent),
+    radial-gradient(ellipse 42% 5% at 43% 97%,#aafcff,transparent),
+    radial-gradient(ellipse 8% 16% at 83% 17%,#ffffffa8,transparent),
+    radial-gradient(ellipse 53% 8% at var(--reflection-x) var(--reflection-y),#fff 0%,#fffffff2 39%,transparent 74%),
+    radial-gradient(ellipse 54% 19% at var(--reflection-x) var(--reflection-y),#fff7,transparent 83%);
+  box-shadow: inset 0 1px 1px white,inset 0 -1px 1px #d8ffff,
+    inset 1px 0 1px #fffb,inset -1px 0 1px #fff9;
+}
+#dogRoom.thickGlass .petActions svg image, #dogRoom.thickGlass footer svg image {
+  transform-origin: center; transform: translate(calc(var(--face-x)*-3%),calc(var(--face-y)*3%)) scale(.89);
+}
+#dogRoom.thickGlass:not(.light) svg image { filter: drop-shadow(0 1px 2px #182b462e); }
+#dogRoom .petDust { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }

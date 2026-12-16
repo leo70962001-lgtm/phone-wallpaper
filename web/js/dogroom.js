@@ -1,3 +1,4 @@
+import { createDust } from './petdust.js';
 import { createPetLens } from './petlens.js';
 import { setupGlass } from './petglass.js';
 import { apps, dock, setAppTime } from './peticons.js';
@@ -73,9 +74,19 @@ export function createDogRoom(phone, onChange, toggleFace) {
   const movie = panel.querySelector('.petMovie');
   const lens = createPetLens(panel, movie);
   const motion = iconMotion(panel, movie);
+  const dust = createDust(panel,reduced);
+  const grid=panel.querySelector('.petActions');
+  let hideTimer=0, bitten=false;
   const viewButton = panel.querySelector('.petView');
   viewButton.onclick = () => {
-    const hidden = panel.querySelector('.petActions').toggleAttribute('hidden');
+    const hidden = !grid.hidden && !grid.inert;
+    clearTimeout(hideTimer);
+    dust.reset();
+    grid.inert=hidden;
+    if (hidden && !reduced.matches) {
+      dust.scatter([...grid.querySelectorAll('button')]);
+      hideTimer=setTimeout(()=>{ grid.hidden=true; },620);
+    } else grid.hidden=hidden;
     lens();
     viewButton.lastChild.textContent = hidden ? '顯示' : '隱藏';
     viewButton.setAttribute('aria-label', hidden ? '顯示圖示' : '隱藏圖示');
@@ -115,7 +126,11 @@ export function createDogRoom(phone, onChange, toggleFace) {
         movie.style.transform = `translateX(${-offset * Math.max(0, panel.clientWidth - movie.clientWidth)}px)`;
       }
       movie.style.backgroundImage = 'none';
-      motion.tick(current, video.currentTime, reduced.matches || panel.querySelector('.petActions').hidden);
+      motion.tick(current, video.currentTime, reduced.matches || grid.inert);
+      if (current==='bite' && !bitten && video.currentTime>=1.06) {
+        bitten=true;
+        if (!grid.inert && video.currentTime<1.56) dust.scatter([grid.querySelector('[data-toy="snack"]')],true);
+      }
       lens(frame);
     }
     frameId = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(render) : requestAnimationFrame(render);
@@ -143,6 +158,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
     motion.clear();
     lastFrame = -1;
     current = key;
+    bitten=false;
     movie.style.transform = '';
     away = false;
     pause.disabled = false;
@@ -230,6 +246,9 @@ export function createDogRoom(phone, onChange, toggleFace) {
     if (!panel.open) return;
     if (glass.open) glass.close();
     clearInterval(clockTimer);
+    clearTimeout(hideTimer);
+    grid.hidden=grid.inert;
+    dust.reset();
     sequence++;
     effect?.cancel();
     motion.clear();

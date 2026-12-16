@@ -14,6 +14,7 @@ export function setupGlass(panel, turn) {
   sheet.setAttribute('aria-label','圖示玻璃設定');
   sheet.innerHTML = `<form method="dialog">
     <div><strong>圖示玻璃</strong><button>完成</button></div>
+    <div class="glassMode"><button type="button" data-mode="lens">薄透鏡</button><button type="button" data-mode="thick">3D 厚玻璃</button></div>
     ${controls.map(([name,label,value])=>`<label>${label}<input type="range" name="${name}" min="0" max="100" value="${value}"><output></output></label>`).join('')}
     <div><button type="button" class="restore">還原預設</button><button class="turn">柴犬轉身</button></div>
   </form>`;
@@ -24,8 +25,13 @@ export function setupGlass(panel, turn) {
   for (const [name] of controls) {
     if (Number.isFinite(saved?.[name])) form.elements[name].value = saved[name];
   }
+  let mode = saved?.mode === 'lens' ? 'lens' : 'thick';
   function apply(save) {
-    const values = {};
+    const values = {mode};
+    panel.classList.toggle('thickGlass',mode === 'thick');
+    for (const button of form.querySelectorAll('[data-mode]')) {
+      button.setAttribute('aria-pressed',String(button.dataset.mode === mode));
+    }
     for (const [name] of controls) {
       const input = form.elements[name];
       values[name] = input.valueAsNumber;
@@ -42,7 +48,11 @@ export function setupGlass(panel, turn) {
   }
   apply(false);
   form.oninput = () => apply(true);
-  form.querySelector('.restore').onclick = () => { form.reset(); apply(true); };
+  for (const button of form.querySelectorAll('[data-mode]')) button.onclick = () => {
+    mode = button.dataset.mode;
+    form.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  form.querySelector('.restore').onclick = () => { mode='thick'; form.reset(); apply(true); };
   form.querySelector('.turn').onclick = turn;
   settings.onclick = () => sheet.showModal();
   sheet.onclick = e => { if(e.target === sheet) sheet.close(); };

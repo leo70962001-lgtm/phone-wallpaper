@@ -209,6 +209,10 @@ const names = ['Mail','Calendar','Photos','Camera','Maps','Clock','Weather','New
 export const apps = Object.fromEntries(keys.map((key,i)=>[key,[names[i],glyph(names[i].toLowerCase().replace(' ','').replace('itunesstore','itunes'))]]));
 export const dock = ['phone','safari','messages','music'].map(glyph);
 const darkInk = new Set(['mail','calendar','camera','stocks','reminders','appstore','settings','phone','messages']);
+export const glyphPixels = new WeakMap();
+const sample = document.createElement('canvas');
+sample.width=sample.height=64;
+const preview=sample.getContext('2d',{willReadFrequently:true});
 const buffer = document.createElement('canvas');
 buffer.width = buffer.height = 256;
 const ctx = buffer.getContext('2d');
@@ -221,6 +225,9 @@ export function setAppTime(panel, now) {
     G[id](ctx,now);
     ctx.restore();
     image.setAttribute('href',buffer.toDataURL());
+    preview.clearRect(0,0,64,64);
+    preview.drawImage(buffer,0,0,64,64);
+    glyphPixels.set(svg,preview.getImageData(0,0,64,64).data);
     if (darkInk.has(id)) svg.classList.add('adaptiveInk');
   }
 }

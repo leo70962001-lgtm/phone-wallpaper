@@ -1,7 +1,7 @@
 // Adapt glass-phone/js/lens.js to the decoded transparent dog frame.
 // Precompute the rounded-square surface once, then sample only under the icons.
 const N = 56;
-function lensMap(depth) {
+function lensMap(depth, thick) {
   const map = [];
   for (let y=0; y<N; y++) for (let x=0; x<N; x++) {
     const px=x+.5-N/2, py=y+.5-N/2, radius=N*.28;
@@ -13,7 +13,14 @@ function lensMap(depth) {
     const slope=Math.min(60,u**3*Math.max(1-u**4,.0001)**(-.75));
     const angle=Math.atan(slope);
     const bend=Math.tan(angle-Math.asin(Math.sin(angle)/1.5));
-    const off=bend*depth*.27/(dist||1);
+    // Rounded bevel on a slab of glass. Trace from the front to its flat back.
+    // The corner normal is radial, while the centre has a shallow convex dome.
+    const bevel=N*.18;
+    const sinA=Math.max(0,1-t/bevel);
+    const cosA=Math.sqrt(1-sinA*sinA);
+    const slab=.075+.21*depth-bevel/N*(1-cosA)*depth;
+    const displacement=slab*Math.tan(Math.asin(sinA)-Math.asin(sinA/1.5));
+    const off=(thick ? displacement*depth : bend*depth*.27)/(dist||1);
     map.push(y*N+x, .5+px/N*(1-.09*depth)-Math.sign(px)*dx*off,
       .5+py/N*(1-.09*depth)-Math.sign(py)*dy*off);
   }
@@ -30,14 +37,16 @@ export function createPetLens(panel,movie) {
     const ctx=canvas.getContext('2d'), image=ctx.createImageData(N,N);
     return {canvas,ctx,image,pixels:new Uint32Array(image.data.buffer)};
   });
-  let map, depth, frame;
+  let map, depth, frame, thick;
   function draw(next=frame) {
     frame=next;
     if (!panel.open) return;
     const amount=Number(panel.style.getPropertyValue('--pet-depth'));
-    if (depth!==amount) {
+    const slab=panel.classList.contains('thickGlass');
+    if (depth!==amount || thick!==slab) {
       depth=amount;
-      map=lensMap(depth);
+      thick=slab;
+      map=lensMap(depth,thick);
     }
     const src=movie.getBoundingClientRect();
     const rects=tiles.map(tile=>tile.canvas.getBoundingClientRect());
