@@ -457,3 +457,28 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 @media (prefers-reduced-motion:reduce) {
   #dogRoom > .petActions { transition: none !important; }
 }
+
+/* Keep the fullscreen control available inside the modal top layer too. */
+#phone > .fullToggle, #dogRoom header .fullToggle {
+  display:grid; place-items:center; width:clamp(32px,calc(var(--w)*.09),44px); aspect-ratio:1;
+  pointer-events:auto; cursor:pointer; padding:0; border:0; border-radius:50%;
+  background:#14264759; color:white; box-shadow:inset 0 1px 2px #fff8;
+}
+#phone > .fullToggle { position:absolute; top:max(1.6%,env(safe-area-inset-top)); left:4%; z-index:3; }
+#phone.framed > .fullToggle { top:7.8%; }
+#phone .fullToggle[hidden], #dogRoom header .fullToggle[hidden] { display:none; }
+#phone .fullToggle span {
+  width:46%; aspect-ratio:1;
+  mask:linear-gradient(#000 0 0) left top/100% 2px no-repeat,linear-gradient(#000 0 0) left bottom/100% 2px no-repeat,linear-gradient(#000 0 0) left/2px 100% no-repeat,linear-gradient(#000 0 0) right/2px 100% no-repeat;
+  background:linear-gradient(currentColor 0 0) 0 0/38% 38% no-repeat,linear-gradient(currentColor 0 0) 100% 0/38% 38% no-repeat,linear-gradient(currentColor 0 0) 0 100%/38% 38% no-repeat,linear-gradient(currentColor 0 0) 100% 100%/38% 38% no-repeat;
+}
+#phone .fullToggle[aria-pressed=true] span { mask:none; width:40%; background:transparent; box-sizing:border-box; border:2px solid; border-radius:3px; }
+#dogRoom header { left:4%; right:4%; gap:1%; }
+#dogRoom header small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#phone .fullHelp { width:min(74vw,300px); border:1px solid #fff9; border-radius:22px; padding:22px; background:#f4f8ff; color:#172c49; font:16px/1.6 system-ui; }
+#phone .fullHelp::backdrop { background:#06152b80; }
+#phone .fullHelp button { width:100%; color:white; background:#245eb7; padding:10px; border-radius:14px; border:0; font:inherit; cursor:pointer; }
+#phone.expanded, #phone.expanded #dogRoom { border-radius:0; box-shadow:none; }
+#phone.framed.expanded #dogRoom::backdrop { background:var(--room-light); }
+#phone:not(.framed) .petHomeBar { display:none; }
+#phone:not(.framed) #dogRoom .petActions { top:max(8%,calc(env(safe-area-inset-top) + 2.9em),calc(2.4% + 36px)); }

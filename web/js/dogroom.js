@@ -554,7 +554,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
   }
   function leave() {
     if(leaving)return;
-    if (history.state?.dogRoom) history.back();
+    if (history.state?.dogRoom && !history.state?.inlineRoom) history.back();
     else {
       const url = new URL(location.href);
       url.searchParams.set('ui', 'home');
@@ -623,7 +623,9 @@ export function createDogRoom(phone, onChange, toggleFace) {
       const url = new URL(location.href);
       if (url.searchParams.get('ui') !== 'shiba') {
         url.searchParams.set('ui', 'shiba');
-        history.pushState({ dogRoom: true }, '', url);
+        // Avoid creating a Back entry that brings up the host app's toolbar.
+        if(!phone.classList.contains('framed')) history.replaceState({dogRoom:true,inlineRoom:true},'',url);
+        else history.pushState({dogRoom:true},'',url);
       }
       show();
     },

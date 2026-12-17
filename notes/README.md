@@ -406,3 +406,8 @@
 - 依使用者 10.2 秒錄影的 5.8–6.6 秒檢查底欄遮擋與時鐘錯位。參考 [VisualViewport](https://developer.mozilla.org/en-US/docs/Web/API/VisualViewport) 及 [WebKit 安全區](https://webkit.org/blog/7929/designing-websites-for-iphone-x/)。
 - web/js/main.js 合併視窗變更，web/js/home.js 與 web/style.css 共用工具列底距，web/js/dogroom.js 在圓形轉場中更新位置。建置輸出 docs/。
 - 驗算 390×760、390×686（含 34px 安全區和無安全區）、320×540、393×852、306×662 均對齊。內嵌瀏覽器若不回報遮擋，仍須原機確認。
+
+### 2026-12-17 手機全螢幕
+- web/js/fullscreen.js 依 [Fullscreen API](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestFullscreen) 在使用者點擊時切換。無支援時依 [Apple 主畫面說明](https://support.apple.com/zh-tw/guide/iphone/iphea86e5236/ios) 提示操作。
+- web/js/main.js、web/style.css 調整直式手機底距並移除模擬手勢條。web/js/dogroom.js 直式頁內切換沿用目前歷史項目，以桌面鍵回去。
+- 模擬進入、退出、無支援提示以及待機測試通過。docs/ 為發布版。外部播放器控制列及未回報工具列高度的內嵌瀏覽器仍受宿主控制。

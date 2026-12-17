@@ -5,16 +5,17 @@
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
 // 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
-import { FaceTracker } from './face.js?v=mxrlh87h';
-import { GlassClock, loadClockFont } from './clock.js?v=mxrlh87h';
-import { makeWater } from './water.js?v=mxrlh87h';
-import { makePetals } from './petals.js?v=mxrlh87h';
-import { makeClockShadow } from './clockshadow.js?v=mxrlh87h';
-import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mxrlh87h';
-import { CLOCK_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxrlh87h';
-import { createDogRoom } from './dogroom.js?v=mxrlh87h';
-import { Home } from './home.js?v=mxrlh87h';
-import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mxrlh87h';
+import { FaceTracker } from './face.js?v=mxrmi1cr';
+import { GlassClock, loadClockFont } from './clock.js?v=mxrmi1cr';
+import { makeWater } from './water.js?v=mxrmi1cr';
+import { makePetals } from './petals.js?v=mxrmi1cr';
+import { makeClockShadow } from './clockshadow.js?v=mxrmi1cr';
+import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mxrmi1cr';
+import { CLOCK_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxrmi1cr';
+import { createDogRoom } from './dogroom.js?v=mxrmi1cr';
+import { setupFullscreen } from './fullscreen.js?v=mxrmi1cr';
+import { Home } from './home.js?v=mxrmi1cr';
+import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mxrmi1cr';
 
 const $ = (id) => document.getElementById(id);
 // 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
@@ -294,13 +295,16 @@ function layout(resizing=false) {
   const vw=visible ? Math.round(Math.min(innerWidth,vv.width)) : innerWidth;
   const vh=visible ? Math.round(Math.min(innerHeight,vv.height)) : innerHeight;
   const WIN=S.WIN;
-  const framed = vw / vh > 0.62;
+  const expanded=!!document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches;
+  const framed = vw / vh > .62 && !(vw<=550 && vh>=vw*1.48);
   let w = vw, h = vh;
-  if (framed) { h = Math.round(vh * 0.92); w = Math.round(h * 0.4615); }
+  if (framed) { h = expanded ? vh : Math.round(vh * .92); w = Math.round(h * .4615); }
   const phone = $('phone');
   const safe=framed ? 0 : parseFloat(getComputedStyle(phone).getPropertyValue('--safe-bottom')) || 0;
-  const dockGap=Math.max(Math.round(h*.034),safe);
-  if(resizing && w===view.w && h===view.h && framed===view.framed && dockGap===view.dockGap) return;
+  const dockGap=Math.max(Math.round(h*(framed ? .034 : .018)),safe);
+  if(resizing && w===view.w && h===view.h && framed===view.framed && dockGap===view.dockGap && expanded===view.expanded) return;
+  view.expanded=expanded;
+  phone.classList.toggle('expanded',expanded);
   view.dockGap=dockGap;
   phone.style.setProperty('--dock-gap',dockGap+'px');
   phone.classList.toggle('framed', framed);
@@ -693,6 +697,7 @@ const room = createDogRoom($('phone'), active => {
     camState = 'off';
   } else startFace();
 });
+setupFullscreen($('phone'),requestLayout);
 let camState = 'unknown';
 async function startFace() {
   if (tracker.running || camState === 'starting') return;
