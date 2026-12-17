@@ -151,11 +151,12 @@ export class Home {
   closeSheet() { this.sheet.classList.remove('open'); }
 
   // ---------------------------------------------------------------- 版面：上面一組靠上、中間一組、下面一組靠下
-  layout(w, h, framed) {
+  layout(w, h, framed, dockGap=this.dockGap) {
+    this.dockGap=dockGap;
     this.w = w; this.h = h; this.framed = framed;
     const k = this.k = Math.min(w / 927, h / 1560), H = h / k, E = H - 2000, x0 = (w - 927 * k) / 2;
     const full = framed || matchMedia('(display-mode: fullscreen)').matches || !!document.fullscreenElement;
-    const top = 215 + (E > 0 ? E * 0.3 : Math.max(E * 0.42, -150)), bot = 1640 + (E > 0 ? E * 0.97 : E * 0.94);
+    const top = 215 + (E > 0 ? E * 0.3 : Math.max(E * 0.42, -150)), bot = (h - dockGap) / k - 288.5;
     const mid = Math.max(E > 0 ? 891 + E * 0.8 : 891 + E * 0.96, top + 335);
     this.el.classList.toggle('nosb', !full);
     const st = this.el.style; st.setProperty('--u', k + 'px'); st.setProperty('--x', x0 + 'px');

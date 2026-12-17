@@ -2,10 +2,10 @@
 // 鎖定畫面往上滑 → 桌面；桌面往下滑（或點圓點左邊的鎖）→ 回鎖定畫面。兩頁後面都是同一張會動的 3D 桌布。
 // 版面照截圖量的（927×2000，單位 u = 畫面寬 / 927）；玻璃在 homeglass.js（WebGL），字和圖示是一般的 DOM。
 // 圖示全部自己畫（homeicons.js），每一個都真的有用；不放任何現成 App 的標誌。
-import { HomeGlass } from './homeglass.js?v=mxreu2kg';
-import { ICONS, GLYPH, weatherGlyph } from './homeicons.js?v=mxreu2kg';
-import { RingDog } from './shiba.js?v=mxreu2kg';
-import { HOME_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxreu2kg';
+import { HomeGlass } from './homeglass.js?v=mxrlh87h';
+import { ICONS, GLYPH, weatherGlyph } from './homeicons.js?v=mxrlh87h';
+import { RingDog } from './shiba.js?v=mxrlh87h';
+import { HOME_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxrlh87h';
 
 // 兩個時鐘可以選的城市：[名稱, 時區, 緯度, 經度]
 const CITIES = [
@@ -151,11 +151,12 @@ export class Home {
   closeSheet() { this.sheet.classList.remove('open'); }
 
   // ---------------------------------------------------------------- 版面：上面一組靠上、中間一組、下面一組靠下
-  layout(w, h, framed) {
+  layout(w, h, framed, dockGap=this.dockGap) {
+    this.dockGap=dockGap;
     this.w = w; this.h = h; this.framed = framed;
     const k = this.k = Math.min(w / 927, h / 1560), H = h / k, E = H - 2000, x0 = (w - 927 * k) / 2;
     const full = framed || matchMedia('(display-mode: fullscreen)').matches || !!document.fullscreenElement;
-    const top = 215 + (E > 0 ? E * 0.3 : Math.max(E * 0.42, -150)), bot = 1640 + (E > 0 ? E * 0.97 : E * 0.94);
+    const top = 215 + (E > 0 ? E * 0.3 : Math.max(E * 0.42, -150)), bot = (h - dockGap) / k - 288.5;
     const mid = Math.max(E > 0 ? 891 + E * 0.8 : 891 + E * 0.96, top + 335);
     this.el.classList.toggle('nosb', !full);
     const st = this.el.style; st.setProperty('--u', k + 'px'); st.setProperty('--x', x0 + 'px');

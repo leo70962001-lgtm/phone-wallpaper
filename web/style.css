@@ -1,7 +1,7 @@
 html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; overscroll-behavior: none;
   -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 /* 手機：整個畫面就是桌布。橫向／桌機：中間放一支「手機大小」的直式畫面 */
-#phone { --w: 100vw; --h: 100vh; position: fixed; inset: 0; overflow: hidden; overflow: clip; touch-action: none; }   /* clip：按鈕取得焦點時也不會把整個畫面捲走 */
+#phone { --safe-bottom: env(safe-area-inset-bottom, 0px); --w: 100vw; --h: 100vh; position: fixed; inset: 0; overflow: hidden; overflow: clip; touch-action: none; }   /* clip：按鈕取得焦點時也不會把整個畫面捲走 */
 #phone.framed { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 36px;
   box-shadow: 0 0 0 10px #15181d, 0 0 0 12px #2a2f36, 0 30px 80px rgba(0,0,0,.6); }
 #c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; --dx: 0%;
@@ -249,6 +249,7 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
   overflow: hidden; overflow: clip; overflow-anchor: none; overscroll-behavior: none;
   font: 600 calc(var(--w) * .038)/1.3 system-ui,"Microsoft JhengHei",sans-serif; }
 #dogRoom::backdrop { background: transparent; }
+#phone:not(.framed) #dogRoom { inset: 0 auto auto 0; margin: 0; }
 .framed #dogRoom { border-radius: 36px; }
 #dogRoom button { color: inherit; cursor: pointer; border: 0; font: inherit; padding: 0; touch-action: manipulation; }
 #dogRoom .playField { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; }
@@ -363,10 +364,10 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 #dogRoom .petGlass .glassMode button[aria-pressed=true] { background: white; color: #1553b6; box-shadow: 0 2px 5px #24375822; }
 #dogRoom.thickGlass footer {
   bottom: max(1.8%,env(safe-area-inset-bottom));
-  padding-block: min(1.3vh, 2.8vw);
+  padding-block: min(calc(var(--h)*.013),calc(var(--w)*.028));
 }
 #dogRoom.thickGlass footer::before {
-  content: ""; position: absolute; inset: 0 -1.5%; border-radius: calc(var(--w)*.092);
+  content: ""; position: absolute; inset: 0 .45%; border-radius: calc(var(--w)*.08);
   background: linear-gradient(160deg,#47607930,#09193242 67%,#79c6dd3b);
   backdrop-filter: blur(9px) saturate(1.25); -webkit-backdrop-filter: blur(9px) saturate(1.25);
   box-shadow: inset 0 1px 1px white,inset 1px 0 1px #fff9,inset 0 -2px 2px #b6f4ffab,
@@ -422,18 +423,18 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 }
 
 /* The dock and status bar stay fixed while the pages slide underneath. */
-#dogRoom footer, #dogRoom.thickGlass footer { bottom:max(3.4%,env(safe-area-inset-bottom)); }
+#dogRoom footer, #dogRoom.thickGlass footer { bottom:var(--dock-gap); }
 #dogRoom .petPages, #dogRoom .petHomeBar {
   position:absolute; z-index:5; left:50%; transform:translateX(-50%); pointer-events:none;
 }
-#dogRoom .petPages { display:flex; gap:7px; bottom:calc(max(3.4%,env(safe-area-inset-bottom)) + min(var(--w)*.165,var(--h)*.078) + 3.3em); }
-#dogRoom .petPages i { width:6px; height:6px; border-radius:50%; background:white; opacity:.38; transition:opacity .22s; }
-#dogRoom.wallOnly .petPages i:first-child, #dogRoom:not(.wallOnly) .petPages i:last-child { opacity:1; }
+#dogRoom .petPages { display:flex; align-items:center; gap:calc(var(--w)*.018); bottom:calc(var(--dock-gap) + min(var(--w)*.165,var(--h)*.078) + 3.3em); }
+#dogRoom .petPages i { width:clamp(4px,calc(var(--w)*.016),7px); height:clamp(4px,calc(var(--w)*.016),7px); border-radius:99px; background:white; opacity:.38; transition:opacity .22s; }
+#dogRoom.wallOnly .petPages i:first-child, #dogRoom:not(.wallOnly) .petPages i:last-child { opacity:1; width:calc(var(--w)*.031); }
 #dogRoom .petHomeBar { height:4px; width:33%; background:#fffe; border-radius:8px; }
 #dogRoom.light :is(.petHomeBar,.petPages i) { background:#172137cb; }
 #dogRoom header :is(small,button) { transition:opacity .2s, visibility 0s; }
 #dogRoom.wallOnly header :is(small,button) { opacity:0; visibility:hidden; transition-delay:0s,.2s; }
-#dogRoom .petHomeBar { bottom:max(1%,calc(env(safe-area-inset-bottom) * .33)); }
+#dogRoom .petHomeBar { bottom:calc(var(--dock-gap)*.33); }
 #dogRoom .petGlass[open] { animation:petSheetIn .21s ease-out; }
 @keyframes petSheetIn { from { opacity:0; transform:translateY(12px); } }
 @media (prefers-reduced-motion:reduce) {

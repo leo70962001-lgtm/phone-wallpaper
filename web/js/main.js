@@ -283,16 +283,29 @@ function mmPerPx(framed) {
   return coarse && short <= 500 ? 0.163 : coarse ? 0.19 : 0.26;
 }
 
-function layout() {
+let resizePending=false;
+function requestLayout(){ resizePending=true; }
+function layout(resizing=false) {
+  resizePending=false;
   if (!S) return;
-  const vw = innerWidth, vh = innerHeight, WIN = S.WIN;
+  // A browser toolbar can shrink the visible page without resizing the layout viewport.
+  const vv=window.visualViewport;
+  const visible=vv && vv.scale===1 && vv.height>0 && vv.width>0;
+  const vw=visible ? Math.round(Math.min(innerWidth,vv.width)) : innerWidth;
+  const vh=visible ? Math.round(Math.min(innerHeight,vv.height)) : innerHeight;
+  const WIN=S.WIN;
   const framed = vw / vh > 0.62;
   let w = vw, h = vh;
   if (framed) { h = Math.round(vh * 0.92); w = Math.round(h * 0.4615); }
   const phone = $('phone');
+  const safe=framed ? 0 : parseFloat(getComputedStyle(phone).getPropertyValue('--safe-bottom')) || 0;
+  const dockGap=Math.max(Math.round(h*.034),safe);
+  if(resizing && w===view.w && h===view.h && framed===view.framed && dockGap===view.dockGap) return;
+  view.dockGap=dockGap;
+  phone.style.setProperty('--dock-gap',dockGap+'px');
   phone.classList.toggle('framed', framed);
-  phone.style.width = framed ? w + 'px' : '';
-  phone.style.height = framed ? h + 'px' : '';
+  phone.style.width = w + 'px';
+  phone.style.height = h + 'px';
   phone.style.setProperty('--w', w + 'px');
   phone.style.setProperty('--h', h + 'px');
   renderer.setSize(w, h, false);
@@ -310,7 +323,8 @@ function layout() {
   $('lunar').style.top = (fy(S.ui.lunar) - w * 0.023) + 'px';
   placeLayers();
   fitClock();
-  home.layout(w, h, framed);
+  home.layout(w, h, framed, dockGap);
+  if (room.active) room.resize();
 }
 
 // F 影像座標 → 螢幕點 → 從正中的眼睛投影到深度 d（d < 0 = 玻璃前面）
@@ -913,13 +927,17 @@ function updateEye(now, dt) {
 }
 
 function frame() {
+  if(resizePending) layout(true);
   clk.update(); const dt = Math.min(clk.getDelta(), 0.1); t += dt;
   const now = performance.now();
   updateEye(now, dt);
   if (room.active && !room.leaving) {
     room.track(now, eye.x / MOTION.capX, eye.y / MOTION.capY, camState, mode === 'face');
-    requestAnimationFrame(frame);
-    return;
+    // The revealed part of the home screen must keep its WebGL and DOM in sync.
+    if (!room.revealing) {
+      requestAnimationFrame(frame);
+      return;
+    }
   }
   adaptDpr(now);
   animate(t);
@@ -957,7 +975,10 @@ const startPage = new URLSearchParams(location.search).get('ui');
 if (startPage === 'home' || startPage === 'shiba') home.go(1, true);
 else { quickGlass.hidden = false; home.showTip(); }
 if (startPage === 'shiba') room.open();
-addEventListener('resize', layout);
+addEventListener('resize', requestLayout);
+window.visualViewport?.addEventListener('resize', requestLayout);
+addEventListener('pageshow', requestLayout);
+requestLayout();
 addEventListener('hashchange', () => { const i = SCENES.findIndex((c) => c.id === location.hash.slice(1)); if (i >= 0 && i !== sceneIdx) switchScene(i, i > sceneIdx ? 1 : -1); });
 tickDate();
 requestAnimationFrame(frame);

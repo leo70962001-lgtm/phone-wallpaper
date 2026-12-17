@@ -1,9 +1,9 @@
-import { chooseIdle, restSequence } from './petidle.js?v=mxreu2kg';
-import { createDust } from './petdust.js?v=mxreu2kg';
-import { createPetLens } from './petlens.js?v=mxreu2kg';
-import { setupGlass } from './petglass.js?v=mxreu2kg';
-import { apps, dock, setAppTime } from './peticons.js?v=mxreu2kg';
-import { iconMotion } from './petmotion.js?v=mxreu2kg';
+import { chooseIdle, restSequence } from './petidle.js?v=mxrlh87h';
+import { createDust } from './petdust.js?v=mxrlh87h';
+import { createPetLens } from './petlens.js?v=mxrlh87h';
+import { setupGlass } from './petglass.js?v=mxrlh87h';
+import { apps, dock, setAppTime } from './peticons.js?v=mxrlh87h';
+import { iconMotion } from './petmotion.js?v=mxrlh87h';
 // 直式原片只在進入互動頁時載入。桌面的透明圖集保留原本的播放位置。
 const choices = {
   curious: '歪頭聽你說', cheeky: '吐舌頭',
@@ -565,7 +565,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
   panel.querySelector('.petBack').onclick = leave;
   panel.oncancel = e => { e.preventDefault(); leave(); };
   let reveal;
-  function revealRoom(origin,closing=false) {
+  function revealFrames(origin,closing) {
     const r=panel.getBoundingClientRect();
     const x=origin?.width ? origin.left+origin.width/2-r.left : r.width/2;
     const y=origin?.height ? origin.top+origin.height/2-r.top : r.height*.93;
@@ -576,13 +576,17 @@ export function createDogRoom(phone, onChange, toggleFace) {
       maskPosition:(x-radius)+'px '+(y-radius)+'px'
     });
     const frames=[at(1),at(far*1.53)];
-    reveal=panel.animate(closing?frames.reverse():frames,{
+    return closing?frames.reverse():frames;
+  }
+  function revealRoom(origin,closing=false) {
+    reveal=panel.animate(revealFrames(origin,closing),{
       fill:'both', duration:closing?420:640, easing:'cubic-bezier(.32,.12,.23,1)'
     });
   }
   function show() {
     const origin=phone.querySelector('[data-do="ring"]')?.getBoundingClientRect();
     taps = []; historyKeys = [];
+    lastFrame=-1;
     updateTime(); clockTimer = setInterval(updateTime, 10000);
     out.clearRect(0, 0, 448, 960);
     movie.style.backgroundImage = `url("${base}stand.png${version}")`;
@@ -605,6 +609,15 @@ export function createDogRoom(phone, onChange, toggleFace) {
     track,
     get active() { return panel.open; },
     get leaving() { return leaving; },
+    get revealing() { return reveal?.playState==='running'; },
+    resize(){
+      if(reveal?.playState==='running' && reveal.effect?.setKeyframes){
+        const origin=phone.querySelector('[data-do="ring"]')?.getBoundingClientRect();
+        // Preserve progress and direction when a toolbar appears mid-reveal.
+        reveal.effect.setKeyframes(revealFrames(origin,leaving && reveal.playbackRate>0));
+      }
+      if(paused) lens();
+    },
     open() {
       if (panel.open) return;
       const url = new URL(location.href);

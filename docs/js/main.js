@@ -5,16 +5,16 @@
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
 // 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
-import { FaceTracker } from './face.js?v=mxreu2kg';
-import { GlassClock, loadClockFont } from './clock.js?v=mxreu2kg';
-import { makeWater } from './water.js?v=mxreu2kg';
-import { makePetals } from './petals.js?v=mxreu2kg';
-import { makeClockShadow } from './clockshadow.js?v=mxreu2kg';
-import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mxreu2kg';
-import { CLOCK_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxreu2kg';
-import { createDogRoom } from './dogroom.js?v=mxreu2kg';
-import { Home } from './home.js?v=mxreu2kg';
-import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mxreu2kg';
+import { FaceTracker } from './face.js?v=mxrlh87h';
+import { GlassClock, loadClockFont } from './clock.js?v=mxrlh87h';
+import { makeWater } from './water.js?v=mxrlh87h';
+import { makePetals } from './petals.js?v=mxrlh87h';
+import { makeClockShadow } from './clockshadow.js?v=mxrlh87h';
+import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mxrlh87h';
+import { CLOCK_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxrlh87h';
+import { createDogRoom } from './dogroom.js?v=mxrlh87h';
+import { Home } from './home.js?v=mxrlh87h';
+import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mxrlh87h';
 
 const $ = (id) => document.getElementById(id);
 // 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
@@ -283,16 +283,29 @@ function mmPerPx(framed) {
   return coarse && short <= 500 ? 0.163 : coarse ? 0.19 : 0.26;
 }
 
-function layout() {
+let resizePending=false;
+function requestLayout(){ resizePending=true; }
+function layout(resizing=false) {
+  resizePending=false;
   if (!S) return;
-  const vw = innerWidth, vh = innerHeight, WIN = S.WIN;
+  // A browser toolbar can shrink the visible page without resizing the layout viewport.
+  const vv=window.visualViewport;
+  const visible=vv && vv.scale===1 && vv.height>0 && vv.width>0;
+  const vw=visible ? Math.round(Math.min(innerWidth,vv.width)) : innerWidth;
+  const vh=visible ? Math.round(Math.min(innerHeight,vv.height)) : innerHeight;
+  const WIN=S.WIN;
   const framed = vw / vh > 0.62;
   let w = vw, h = vh;
   if (framed) { h = Math.round(vh * 0.92); w = Math.round(h * 0.4615); }
   const phone = $('phone');
+  const safe=framed ? 0 : parseFloat(getComputedStyle(phone).getPropertyValue('--safe-bottom')) || 0;
+  const dockGap=Math.max(Math.round(h*.034),safe);
+  if(resizing && w===view.w && h===view.h && framed===view.framed && dockGap===view.dockGap) return;
+  view.dockGap=dockGap;
+  phone.style.setProperty('--dock-gap',dockGap+'px');
   phone.classList.toggle('framed', framed);
-  phone.style.width = framed ? w + 'px' : '';
-  phone.style.height = framed ? h + 'px' : '';
+  phone.style.width = w + 'px';
+  phone.style.height = h + 'px';
   phone.style.setProperty('--w', w + 'px');
   phone.style.setProperty('--h', h + 'px');
   renderer.setSize(w, h, false);
@@ -310,7 +323,8 @@ function layout() {
   $('lunar').style.top = (fy(S.ui.lunar) - w * 0.023) + 'px';
   placeLayers();
   fitClock();
-  home.layout(w, h, framed);
+  home.layout(w, h, framed, dockGap);
+  if (room.active) room.resize();
 }
 
 // F 影像座標 → 螢幕點 → 從正中的眼睛投影到深度 d（d < 0 = 玻璃前面）
@@ -913,13 +927,17 @@ function updateEye(now, dt) {
 }
 
 function frame() {
+  if(resizePending) layout(true);
   clk.update(); const dt = Math.min(clk.getDelta(), 0.1); t += dt;
   const now = performance.now();
   updateEye(now, dt);
   if (room.active && !room.leaving) {
     room.track(now, eye.x / MOTION.capX, eye.y / MOTION.capY, camState, mode === 'face');
-    requestAnimationFrame(frame);
-    return;
+    // The revealed part of the home screen must keep its WebGL and DOM in sync.
+    if (!room.revealing) {
+      requestAnimationFrame(frame);
+      return;
+    }
   }
   adaptDpr(now);
   animate(t);
@@ -957,7 +975,10 @@ const startPage = new URLSearchParams(location.search).get('ui');
 if (startPage === 'home' || startPage === 'shiba') home.go(1, true);
 else { quickGlass.hidden = false; home.showTip(); }
 if (startPage === 'shiba') room.open();
-addEventListener('resize', layout);
+addEventListener('resize', requestLayout);
+window.visualViewport?.addEventListener('resize', requestLayout);
+addEventListener('pageshow', requestLayout);
+requestLayout();
 addEventListener('hashchange', () => { const i = SCENES.findIndex((c) => c.id === location.hash.slice(1)); if (i >= 0 && i !== sceneIdx) switchScene(i, i > sceneIdx ? 1 : -1); });
 tickDate();
 requestAnimationFrame(frame);

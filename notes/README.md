@@ -401,3 +401,8 @@
 - web/js/petidle.js 依裝置當地時間內插 14 個待機動作的權重。web/js/dogroom.js 共用入姿、停留及收尾速度，趴姿共用 tools/verify_pack.py 核對的錨點。手動趴下持續到喚醒。
 - node tools/check_idle.mjs 每小時模擬一萬次選擇，檢查冷卻、素材與休息長度。活潑組為繞圈、開心、揮手、拜託、吐舌和長嚎，02/08/13/18 時分別為 0%、40.71%、12.90%、45.82%。比例為選取次數，非播放時長。
 - node tools/build_site.js 產出 docs/。發布後核對 Pages 部署與手動喚醒。
+
+### 2026-12-17 共用手機版面
+- 依使用者 10.2 秒錄影的 5.8–6.6 秒檢查底欄遮擋與時鐘錯位。參考 [VisualViewport](https://developer.mozilla.org/en-US/docs/Web/API/VisualViewport) 及 [WebKit 安全區](https://webkit.org/blog/7929/designing-websites-for-iphone-x/)。
+- web/js/main.js 合併視窗變更，web/js/home.js 與 web/style.css 共用工具列底距，web/js/dogroom.js 在圓形轉場中更新位置。建置輸出 docs/。
+- 驗算 390×760、390×686（含 34px 安全區和無安全區）、320×540、393×852、306×662 均對齊。內嵌瀏覽器若不回報遮擋，仍須原機確認。
