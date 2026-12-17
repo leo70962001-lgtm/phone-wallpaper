@@ -452,10 +452,13 @@ export function createDogRoom(phone, onChange, toggleFace) {
       swipe.drag=true;
       suppressClick=true;
       panel.setPointerCapture(e.pointerId);
+      // A second swipe can start before the previous slide has settled.
+      const transform=getComputedStyle(grid).transform;
+      swipe.start=transform==='none' ? (wallOnly?panel.clientWidth:0) : new DOMMatrixReadOnly(transform).m41;
       panel.classList.add('dragPage');
     }
     const w=panel.clientWidth;
-    const offset=Math.max(0,Math.min(w,(wallOnly?w:0)+dx));
+    const offset=Math.max(0,Math.min(w,swipe.start+dx));
     if(!reduced.matches)panel.style.setProperty('--drag-page',offset+'px');
   });
   function finishSwipe(e){
@@ -477,7 +480,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
     e.stopImmediatePropagation();
   },true);
   window.addEventListener('keydown',e=>{
-    if(!panel.open || glass.open || !['ArrowLeft','ArrowRight'].includes(e.key))return;
+    if(!panel.open || leaving || glass.open || !['ArrowLeft','ArrowRight'].includes(e.key))return;
     e.preventDefault();
     e.stopPropagation();
     page(e.key==='ArrowRight');
