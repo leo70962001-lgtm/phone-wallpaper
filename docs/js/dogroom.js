@@ -1,13 +1,13 @@
-import { chooseIdle } from './petidle.js?v=mxq0ey9e';
-import { createDust } from './petdust.js?v=mxq0ey9e';
-import { createPetLens } from './petlens.js?v=mxq0ey9e';
-import { setupGlass } from './petglass.js?v=mxq0ey9e';
-import { apps, dock, setAppTime } from './peticons.js?v=mxq0ey9e';
-import { iconMotion } from './petmotion.js?v=mxq0ey9e';
+import { chooseIdle } from './petidle.js?v=mxqtbj2n';
+import { createDust } from './petdust.js?v=mxqtbj2n';
+import { createPetLens } from './petlens.js?v=mxqtbj2n';
+import { setupGlass } from './petglass.js?v=mxqtbj2n';
+import { apps, dock, setAppTime } from './peticons.js?v=mxqtbj2n';
+import { iconMotion } from './petmotion.js?v=mxqtbj2n';
 // 直式原片只在進入互動頁時載入。桌面的透明圖集保留原本的播放位置。
 const choices = {
   curious: '歪頭聽你說', cheeky: '吐舌頭',
-  lap: '繞一圈', dash: '衝撞螢幕', joy2: '開心', meh1: '轉身', anger2: '鬧脾氣',
+  lap: '繞一圈', dash: '衝撞螢幕', joy2: '開心', meh1: '回頭看', anger2: '鬧脾氣',
   fun1: '揮手', beg: '拜託', howl: '長嚎', fun2: '伸懶腰', sorrow1: '趴下', meh2: '哈欠',
   idle2: '聞一聞', sorrow2: '垂耳',
 };

@@ -1,9 +1,12 @@
 """Normalize full-body studio clips with one framing per shot, then pack RGB and alpha."""
-from build_dogroom import ROOT, OUT, KEYS, ff, cv2, np, Image
-from shiba_matte import separate
-from pet_rgba import cutout_clip, read_rgba
+from build_dogroom import ROOT, KEYS, ff, cv2, np, Image
+from pet_rgba import read_rgba
+import hashlib, json
 import sys
-WORK=ROOT/'work/pet/out'
+PACK=ROOT/'work/pet/pack01'
+WORK=PACK/'rgba'
+OUT=PACK/'assets/play'
+OUT.mkdir(parents=True,exist_ok=True)
 W,H=448,960
 def ear_cap(color,alpha):
     # Extend a cropped ear along its outer contour, tapering the adjacent fur
@@ -30,8 +33,8 @@ def glass_contact(rgba,i,pad):
     if i<38 or i>=149:return rgba
     h,w=rgba.shape[:2]
     y,x=np.mgrid[:h,:w].astype(np.float32)
-    dx=x/w-.383
-    dy=(y-pad)/w-.553
+    dx=x/w-.496
+    dy=(y-pad)/w-.477
     # First compress, then load the skin under gravity. Friction holds the
     # nose back as the jaw sinks, releasing gradually as the dog slips.
     def ease(start,stop):
@@ -49,7 +52,7 @@ def glass_contact(rgba,i,pad):
 
 def quiet_pant(frames):
     """Use the shallow portion of the generated breath with a stable chest."""
-    # Work on the studio plate before matting to avoid colour fringes.
+    # Interpolate premultiplied RGBA to keep the fur and coverage together.
     h,w=frames[0].shape[:2]
     y,x=np.mgrid[:h,:w].astype(np.float32)
     torso=np.clip((x/w-.36)/.17,0,1)
@@ -92,7 +95,13 @@ def midpoint(first,second):
     return mid[:,:,:3],mid[:,:,3]
 
 def studio(key):
-    return cutout_clip(WORK/f'full-{key}.webm')
+    base=WORK/key
+    meta=json.loads((base/'done.json').read_text())
+    if meta['key']!=key or meta['master']!=hashlib.sha256((PACK/'master.png').read_bytes()).hexdigest():
+        raise ValueError('Mismatched master: '+key)
+    paths=[base/f'{i:04}.png' for i in range(meta['length'])]
+    if not all(p.is_file() for p in paths):raise ValueError('Incomplete: '+key)
+    return paths
 
 # Only sustained gestures: never reverse a jump, a landing or a swallow.
 POSES={'idle2':(21,31),'fun1':(18,28),'fun2':(24,34),'beg':(19,29),
@@ -118,10 +127,17 @@ def build(key):
         return build_lap()
     source={'dash':'charge','lie':'sorrow1','rise':'sorrow1'}.get(key,key)
     if key=='pant':
-        stream=ff.read_frames(str(WORK/'full-pant.webm'))
-        w,h=next(stream)['size']
-        poses=quiet_pant([np.frombuffer(raw,np.uint8).reshape(h,w,3) for raw in stream])
-        pairs=((c,np.uint8(np.rint(a*255))) for c,a in map(separate,poses))
+        # Use the same transparent rest sequence and keep the alpha attached
+        # while stabilizing the torso. Premultiply to avoid colour leakage.
+        poses=[]
+        for file in studio(key)[:18]:
+            c,a=read_rgba(file)
+            poses.append(np.dstack((np.uint8(c*(a[:,:,None]/255)),a)))
+        def straighten(im):
+            a=im[:,:,3]
+            c=np.clip(im[:,:,:3]*255.0/np.maximum(1,a[:,:,None]),0,255)
+            return np.uint8(c),a
+        pairs=map(straighten,quiet_pant(poses))
     else:
         files=studio(source)
         pairs=map(read_rgba,files[:17] if key=='dash' else files)
@@ -161,7 +177,7 @@ def build(key):
         # allowing the open-eyed end of the original loop into the descent.
 
         held=[reaction[j] for j in np.rint(np.interp(np.arange(110),
-            [0,34,59,84,109],[12,20,14,21,16])).astype(int)]
+            [0,34,59,84,109],[12,17,14,19,16])).astype(int)]
         frames=approach+held+[held[-1]]*8+recovery
     if key=='lie': frames=frames[:29]
     if key=='rise': frames=frames[28:]
@@ -169,7 +185,7 @@ def build(key):
     # never zoom out to fit the tail. The phone intentionally crops both sides.
     scale=1.39*W/w
     pan=np.zeros(len(frames))
-    if key in ('idle2','meh1','fun2','curious','cheeky'):
+    if key in ('idle2','fun2','curious','cheeky'):
         for i,(_,a) in enumerate(frames):
             left=np.nonzero(a>96)[1].min()
             pan[i]=max(0,(40 if key=="curious" else 44)-(W/2+scale*(left-w/2)))
@@ -193,9 +209,9 @@ def build(key):
                 size=np.interp(i,[0,9,19,25,31,36,38,39,41,44],
                                [1.39*W,1.39*W,695,730,737,772,797,757,730,738])
                 bottom=np.interp(i,[0,10,21,29,35,38,40,43],
-                                 [H*.804+scale*h*.166,H*.804+scale*h*.166,910,909,902,899,908,903])
+                                 [H*.804+scale*h*.166,H*.804+scale*h*.166,910,909,902,899,917,916])
                 nose=np.interp(i,[0,9,15,20,23,25,27,30,33,36,38,39],
-                               [.5,.5,.448,.4,.425,.431,.447,.436,.45,.423,.39,.383])
+                               [.5,.5,.412,.401,.426,.437,.435,.441,.44,.434,.485,.486])
                 center=W*np.interp(i,[0,9,20],[.5,.5,.405])
                 slip=np.clip((i-66)/83,0,1)
                 bottom+=850*(.10*slip+.90*slip**1.94)

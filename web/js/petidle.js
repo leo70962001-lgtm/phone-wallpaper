@@ -8,13 +8,13 @@ const evening=[12,9,6,14,10,9,5,8,1,11,10,5,4,4];
 const stages=[[0,sleep],[5,sleep],[7,morning],[9,morning],[11,day],[17,day],
               [19,evening],[21,evening],[23,sleep],[24,sleep]];
 
-const groups=[['fun1','beg'],['idle1','meh2','howl'],['idle2','sorrow2'],['joy2','cheeky'],['lap','meh1']];
+const groups=[['fun1','beg'],['idle1','meh2','howl'],['idle2','sorrow2'],['joy2','cheeky'],['curious','meh1']];
 const links={
   idle2:['curious','meh1','fun2'], curious:['fun1','beg','idle2'],
   fun1:['joy2','cheeky'], beg:['cheeky','joy2'], joy2:['fun2','meh1'],
   fun2:['idle2','sorrow1'], meh2:['sorrow1','fun2'], sorrow1:['fun2','curious'],
   sorrow2:['sorrow1','curious'], howl:['curious','idle2'], lap:['idle2','joy2'],
-  cheeky:['fun1','fun2'], meh1:['idle2','curious']
+  cheeky:['fun1','fun2'], meh1:['idle2','fun1']
 };
 
 export function chooseIdle(history,now=new Date(),random=Math.random,follow=false){

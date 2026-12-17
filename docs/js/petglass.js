@@ -16,7 +16,7 @@ export function setupGlass(panel, turn) {
     <div><strong>圖示玻璃</strong><button>完成</button></div>
     <div class="glassMode"><button type="button" data-mode="lens">薄透鏡</button><button type="button" data-mode="thick">3D 厚玻璃</button></div>
     ${controls.map(([name,label,value])=>`<label>${label}<input type="range" name="${name}" min="0" max="100" value="${value}"><output></output></label>`).join('')}
-    <div><button type="button" class="restore">還原預設</button><button class="turn">柴犬轉身</button></div>
+    <div><button type="button" class="restore">還原預設</button><button class="turn">柴犬回頭看</button></div>
   </form>`;
   panel.append(sheet);
   const form = sheet.querySelector('form');

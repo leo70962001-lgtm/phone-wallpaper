@@ -1,38 +1,15 @@
-r"""柴犬（D:\ai\shiba-phone 的 H3 動作）→ Dock 圓環裡的小圖集。
-  py tools/build_shiba.py [clip ...]
-每一段：去背（底是平的淺灰：跟底色的差 → 保留腿間空隙，用附近毛色還原邊緣）→ 照圓環的大小裁（圓環 = 100 單位的圖示，1 單位 = q 個來源 px）→ 縮成 160×176 的格子
-→ 動得少的格子合併（同一格停久一點）→ 一張透明 WebP + 一份 manifest.json。
-格子上面比圖示多 10 單位：頭跟尾巴可以從圓環上緣探出來。
-"""
+"""Pack the same transparent master sequences into the home screen ring."""
 import json, os, sys, cv2, numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from PIL import Image
-import imageio_ffmpeg
-from shiba_matte import separate
+
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, '..', '..', 'shiba-phone', 'out')
-OUT = os.path.join(HERE, '..', 'web', 'assets', 'shiba')
+OUT = os.path.join(HERE, '..', 'work','pet','pack01','assets','shiba')
 CW, CH, COLS, U = 160, 176, 12, 1.6                        # 格子、每列幾格、1 單位幾 px
 R_IN, R_CLIP = 40, 43.5                                    # 圓環的洞、身體裁到環的底下
-# 鏡頭：[格, 圓心 x, 圓心 y, q]，中間平滑內插；頭尾一定是同一個位置（每段的第一格＝最後一格）
-HOME = (245, 415, 5.0)
-CAM = json.load(open(os.path.join(HERE, 'shiba_cam.json')))          # 跟著頭走，洞的左右界不超出畫面（狗在畫面邊緣被切掉的地方不會露出來）
-
-def frames(p):
-    g = imageio_ffmpeg.read_frames(p, pix_fmt='rgb24'); w, h = next(g)['size']
-    return np.stack([np.frombuffer(f, np.uint8).reshape(h, w, 3) for f in g])
-
-def camera(key, n):
-    ks = [(0, *HOME)] + CAM[key] + [(n - 1, *HOME)]
-    t = np.array([k[0] for k in ks], float); out = []
-    for c in range(1, 4):
-        v = np.array([k[c] for k in ks], float); i = np.clip(np.searchsorted(t, np.arange(n), 'right') - 1, 0, len(t) - 2)
-        s = (np.arange(n) - t[i]) / (t[i + 1] - t[i]); s = s * s * (3 - 2 * s); out.append(v[i] + (v[i + 1] - v[i]) * s)
-    return np.stack(out, 1)
-
-def cut(rgb):
-    color, alpha = separate(rgb)
-    return np.dstack([color * (alpha[..., None] / 255), alpha])
+CAM = 'idle1 idle2 joy2 fun1 fun2 anger1 anger2 sorrow1 sorrow2 meh1 meh2 beg howl'.split()
 
 yy, xx = np.mgrid[0:CH, 0:CW]; ux, uy = (xx + .5) / U - 50, (yy + .5) / U - 60            # 單位座標，圓心 0,0
 rr, ang = np.hypot(ux, uy), np.degrees(np.arctan2(ux, -uy))      # 角度：0 = 正上方，負 = 左
@@ -56,13 +33,21 @@ def side_cut(m, cx, cy, q):
     return bad
 
 def build(key):
-    source = os.path.join(SRC, 'emo-%s.webm' % key)
-    if not os.path.isfile(source):
-        source = os.path.join(HERE, '..', 'work', 'pet', 'out', 'emo-%s.webm' % key)
+    from build_full import studio
+    from pet_rgba import read_rgba
     cv2.setNumThreads(1)
-    v = frames(source); n = len(v) - 1; cam = camera(key, n + 1)          # 最後一格＝第一格，不要
-    cells, cuts = [], []
-    for i in range(n): c = cut(v[i]); cuts.append(side_cut(c[..., 3] * 255, *cam[i])); cells.append(cell(c, *cam[i]))
+    cells,cuts=[],[]
+    files=studio(key)
+    n=len(files)-1
+    for f in files[:n]:
+        c,a=read_rgba(f)
+        h,w=a.shape
+        # Same camera and contact plane for every ring clip.
+        cam=(w*.5,h*.53,w/120)
+        alpha=a.astype(np.float32)/255
+        pm=np.dstack((c*(alpha[...,None]/255),alpha))
+        cuts.append(side_cut(a,*cam))
+        cells.append(cell(pm,*cam))
     soft = [cv2.blur(c, (3, 3)) for c in cells]; keep, hold = [0], [1]
     for i in range(1, n):
         big = np.sort(np.abs(soft[i] - soft[keep[-1]]).max(-1).ravel())[-200:].mean()                      # 最會動的 200 個像素
@@ -78,6 +63,6 @@ def build(key):
 if __name__ == '__main__':
     keys = sys.argv[1:] or list(CAM); os.makedirs(OUT, exist_ok=True)
     mf = os.path.join(OUT, 'manifest.json'); man = json.load(open(mf)) if os.path.exists(mf) else {}
-    man.update(cell=[CW, CH], cols=COLS, fps=24); man.setdefault('clips', {})
+    man.update(cell=[CW, CH], cols=COLS, fps=16); man.setdefault('clips', {})
     with ProcessPoolExecutor(4) as ex: man['clips'].update(zip(keys, ex.map(build, keys)))
     json.dump(man, open(mf, 'w'), separators=(',', ':')); print('全部 %d KB' % sum(c['kb'] for c in man['clips'].values()))

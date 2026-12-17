@@ -72,7 +72,7 @@ if __name__=='__main__':
 
 def report():
     rows=json.loads((DEST/'audit.json').read_text())
-    names='衝撞滑落 待機 聞地 揮手 伸懶腰 拜託 吃圖示 長嚎 微笑 跳躍 趴下 垂耳 轉圈 哈欠 齜牙 吠叫 走出去 走回來 繞一圈 歪頭 吐舌 趴下銜接 撐起站立 趴下哈欠 趴下聆聽 趴著喘氣'.split()
+    names='衝撞滑落 待機 聞地 揮手 伸懶腰 拜託 吃圖示 長嚎 微笑 跳躍 趴下 垂耳 回頭看 哈欠 齜牙 吠叫 走出去 走回來 繞一圈 歪頭 吐舌 趴下銜接 撐起站立 趴下哈欠 趴下聆聽 趴著喘氣'.split()
     labels=dict(zip(['dash']+KEYS+['lap','curious'],names))
     names.extend(labels[k]+suffix for k in POSES for suffix in ('進場','停留','收尾'))
     total=sum(r['n'] for r in rows)

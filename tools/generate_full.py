@@ -21,7 +21,7 @@ ACTIONS = {
     'sorrow1':'bends its front legs to lie down and rests its chin on its front paws',
     'howl':'tips its muzzle up and gives a long howl',
     'fun2':'reaches forward with its front paws, bows down in a deep playful stretch with its hind legs standing',
-    'meh1':'turns around in a full circle on the spot, ending in the initial stance',
+    'meh1':'keeps all four paws planted and glances over its shoulder at its curled tail, then looks back at the viewer',
     'idle2':'sniffs the ground in front of its feet and looks up again',
     'meh2':'slowly opens its mouth very wide to yawn sleepily with its eyes closed',
     'anger1':'bares its teeth and growls, then stamps both forepaws down on the ground',

@@ -31,12 +31,13 @@ def clear_studio_gaps(mask,dist):
     mask[(gaps & supported)[regions]]=0
 
 
-def separate(rgb, *, closeup=False, stride=False):
+def separate(rgb, *, closeup=False, stride=False, plate=None):
     # The top and bottom of the studio frame remain empty even in the walk clips.
     bg = np.median(np.vstack((rgb[:24:2, ::3], rgb[-24::2, ::3])).reshape(-1, 3), axis=0).astype(np.float32)
     if closeup:
         # The raised ear crosses the centre. Sample the uncovered corners.
         bg=np.median(np.hstack((rgb[:8,:24],rgb[:8,-24:])).reshape(-1,3),axis=0).astype(np.float32)
+    if plate is not None: bg=np.asarray(plate,np.float32)
     delta = cv2.absdiff(rgb, tuple(map(float, bg)))
     r, g, b = cv2.split(delta)
     dist = cv2.max(cv2.max(r, g), b).astype(np.float32)
