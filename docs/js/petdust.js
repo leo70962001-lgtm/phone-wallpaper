@@ -1,6 +1,6 @@
 // glass-phone dust.js: sweep from left to right, lift particles in a curling breeze.
 // One transient canvas for the entire screen, with colour from the original glyphs.
-import { glyphPixels } from './peticons.js?v=mxqux582';
+import { glyphPixels } from './peticons.js?v=mxreu2kg';
 
 export function createDust(panel, reduced) {
   const layer = document.createElement('canvas');

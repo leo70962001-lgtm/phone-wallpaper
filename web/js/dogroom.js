@@ -1,4 +1,4 @@
-import { chooseIdle } from './petidle.js';
+import { chooseIdle, restSequence } from './petidle.js';
 import { createDust } from './petdust.js';
 import { createPetLens } from './petlens.js';
 import { setupGlass } from './petglass.js';
@@ -193,7 +193,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
     pending=next;
     pose.cycles=0;
     video.loop=false;
-    video.playbackRate=1.55;
+    video.playbackRate=1.2;
     if(paused){pauseState(false);resume();}
   }
   function segment(key,label,loop=false){
@@ -205,6 +205,12 @@ export function createDogRoom(phone, onChange, toggleFace) {
     video.playbackRate=1;
     pauseState(false);
     if(!document.hidden)resume();
+  }
+  function restStep(){
+    const step=rest.step=rest.steps.shift();
+    if(!step){rise();return;}
+    const labels={pant:'休息一下',doze:'打個哈欠',listen:'聽到聲音了'};
+    segment(step,rest.manual?'點我起來':labels[step],rest.manual);
   }
   function rise(){
     rest.phase='up';
@@ -219,11 +225,11 @@ export function createDogRoom(phone, onChange, toggleFace) {
     // Finish the current breath before lifting the chest. The pant opens and
     // closes symmetrically around the midpoint of its 56-frame loop.
     const t=video.currentTime, end=video.duration;
-    if(!Number.isFinite(end)||t<.36||t>end-.34){rise();return;}
+    if(!Number.isFinite(end)||t<.08||t>end-.08){rise();return;}
     rest.phase='settle';
     video.loop=false;
-    if(rest.manual && t<end/2) video.currentTime=end-t;
-    video.playbackRate=2;
+    if(rest.step==='pant' && t<end/2) video.currentTime=end-t;
+    video.playbackRate=1.35;
     if(paused){pauseState(false);resume();}
   }
   function pauseState(value) {
@@ -261,7 +267,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
       // Finish a committed move on its feet. The latest tap wins.
       if(current && !away && !video.ended && (video.currentTime>.18 || pending) && !video.error){
         pending=next;
-        if(current!=='dash' && current!=='lap') video.playbackRate=automaticClip?1.85:1.45;
+        if(current!=='dash' && current!=='lap') video.playbackRate=automaticClip?1.28:1.18;
         if(paused){pauseState(false);resume();}
         return;
       }
@@ -301,9 +307,10 @@ export function createDogRoom(phone, onChange, toggleFace) {
       return;
     }
     if(!toy && sustained.has(key) && !reduced.matches && (!automatic || Math.random()<.74)){
-      pose={phase:'in',cycles:automatic?(Math.random()<.24?2:1):Infinity};
+      pose={phase:'in',cycles:automatic?(Math.random()<.24?2:1):Infinity,rate:.96+Math.random()*.08};
       field.setAttribute('aria-label','結束動作');
       segment(key+'-in',moods[key]);
+      video.playbackRate=pose.rate;
       return;
     }
     video.loop=false;
@@ -322,11 +329,11 @@ export function createDogRoom(phone, onChange, toggleFace) {
         if(pose.cycles>0){
           pose.phase='hold';
           segment(current+'-hold',automaticClip?moods[current]:'點我繼續',!automaticClip);
-          video.playbackRate=.86+Math.random()*.2;
+          video.playbackRate=pose.rate;
         }else{
           pose.phase='out';
           segment(current+'-out',moods[current]);
-          if(pending)video.playbackRate=1.55;
+          video.playbackRate=pending?1.2:pose.rate;
         }
         return;
       }
@@ -336,16 +343,12 @@ export function createDogRoom(phone, onChange, toggleFace) {
       if(rest.phase==='down'){
         if(rest.next){rise();return;}
         rest.phase='rest';
-        if(rest.manual) segment('pant','點我起來',true);
-        else {
-          const h=new Date().getHours();
-          const sleepy=h>=20||h<7||Math.random()<.35;
-          if(Math.random()<.3)segment('pant','休息一下');
-          else segment(sleepy?'doze':'listen',sleepy?'打個哈欠':'聽到聲音了');
-        }
+        rest.steps=rest.manual?['pant']:restSequence();
+        restStep();
         return;
       }
-      if(rest.phase==='rest'||rest.phase==='settle'){rise();return;}
+      if(rest.phase==='rest'){restStep();return;}
+      if(rest.phase==='settle'){rise();return;}
       const next=rest.next;
       rest=null;
       if(next){next();return;}
