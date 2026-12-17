@@ -349,7 +349,7 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 #dogRoom .petFace { pointer-events: auto; padding: .38em .8em; border-radius: 2em; background: #ffffff40; font-size: .88em; }
 #dogRoom.light .petFace { background: #fff9; box-shadow: 0 1px 5px #17345120; }
 #dogRoom .petFace[aria-pressed=true] { background: #19785c; color: white; }
-#dogRoom .petActions, #dogRoom footer {
+#dogRoom .petActions {
   translate: calc(var(--face-x) * var(--w) * .022) calc(var(--face-y) * var(--w) * -.016);
 }
 #dogRoom .petMovie { translate: calc(var(--face-x) * var(--w) * -.009) calc(var(--face-y) * var(--w) * .012); }
