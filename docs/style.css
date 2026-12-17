@@ -244,7 +244,9 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 
 /* 柴犬小屋沿用桌布可視範圍，桌機也維持直式。 */
 #dogRoom { position: fixed; inset: 0; width: var(--w); height: var(--h); max-width: none; max-height: none;
-  padding: 0; margin: auto; border: 0; background: #2367dd; color: white; overflow: hidden;
+  padding: 0; margin: auto; border: 0; background: #2367dd; color: white;
+  /* Focus and browser scroll anchoring must not move the phone viewport. */
+  overflow: hidden; overflow: clip; overflow-anchor: none; overscroll-behavior: none;
   font: 600 calc(var(--w) * .038)/1.3 system-ui,"Microsoft JhengHei",sans-serif; }
 #dogRoom::backdrop { background: transparent; }
 .framed #dogRoom { border-radius: 36px; }
@@ -427,9 +429,17 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 #dogRoom .petPages { display:flex; gap:7px; bottom:calc(max(3.4%,env(safe-area-inset-bottom)) + min(var(--w)*.165,var(--h)*.078) + 3.3em); }
 #dogRoom .petPages i { width:6px; height:6px; border-radius:50%; background:white; opacity:.38; transition:opacity .22s; }
 #dogRoom.wallOnly .petPages i:first-child, #dogRoom:not(.wallOnly) .petPages i:last-child { opacity:1; }
-#dogRoom .petHomeBar { bottom:1%; height:4px; width:33%; background:#fffe; border-radius:8px; }
+#dogRoom .petHomeBar { height:4px; width:33%; background:#fffe; border-radius:8px; }
 #dogRoom.light :is(.petHomeBar,.petPages i) { background:#172137cb; }
-#dogRoom.wallOnly header :is(small,button) {visibility:hidden;}
+#dogRoom header :is(small,button) { transition:opacity .2s, visibility 0s; }
+#dogRoom.wallOnly header :is(small,button) { opacity:0; visibility:hidden; transition-delay:0s,.2s; }
+#dogRoom .petHomeBar { bottom:max(1%,calc(env(safe-area-inset-bottom) * .33)); }
+#dogRoom .petGlass[open] { animation:petSheetIn .21s ease-out; }
+@keyframes petSheetIn { from { opacity:0; transform:translateY(12px); } }
+@media (prefers-reduced-motion:reduce) {
+  #dogRoom .petGlass[open] { animation:none; }
+  #dogRoom header :is(small,button), #dogRoom .petPages i { transition:none; }
+}
 
 #dogRoom { touch-action: pan-y pinch-zoom; --page-x: 0px; }
 #dogRoom.wallOnly { --page-x: var(--w); }

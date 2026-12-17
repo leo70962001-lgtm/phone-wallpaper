@@ -916,7 +916,7 @@ function frame() {
   clk.update(); const dt = Math.min(clk.getDelta(), 0.1); t += dt;
   const now = performance.now();
   updateEye(now, dt);
-  if (room.active) {
+  if (room.active && !room.leaving) {
     room.track(now, eye.x / MOTION.capX, eye.y / MOTION.capY, camState, mode === 'face');
     requestAnimationFrame(frame);
     return;

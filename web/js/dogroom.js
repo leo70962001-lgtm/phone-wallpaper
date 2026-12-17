@@ -505,8 +505,28 @@ export function createDogRoom(phone, onChange, toggleFace) {
     const pool = Object.keys(moods).filter(k => !historyKeys.slice(-4).includes(k) && k !== 'anger1' && !k.startsWith('idle'));
     play(pool[Math.floor(Math.random() * pool.length)]);
   };
+  // Keep both scenes alive until the aperture covers the switch.
+  let leaving=false;
+  // Older engines with no overflow:clip can still scroll a focused dialog.
+  if(!CSS.supports('overflow','clip'))panel.addEventListener('scroll',()=>{
+    if(panel.open)panel.scrollTo(0,0);
+  });
   function close() {
-    if (!panel.open) return;
+    if (!panel.open || leaving) return;
+    if (glass.open) glass.close();
+    if (reduced.matches || document.hidden) { finishClose(); return; }
+    leaving=true;
+    panel.inert=true;
+    if(reveal?.playState==='running') {
+      reveal.reverse();
+    } else {
+      revealRoom(phone.querySelector('[data-do="ring"]')?.getBoundingClientRect(),true);
+    }
+    reveal.onfinish=finishClose;
+  }
+  function finishClose() {
+    leaving=false;
+    panel.inert=false;
     swipe=null;
     suppressClick=false;
     page(false);
@@ -527,6 +547,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
     panel.close(); onChange(false);
   }
   function leave() {
+    if(leaving)return;
     if (history.state?.dogRoom) history.back();
     else {
       const url = new URL(location.href);
@@ -538,7 +559,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
   panel.querySelector('.petBack').onclick = leave;
   panel.oncancel = e => { e.preventDefault(); leave(); };
   let reveal;
-  function revealRoom(origin) {
+  function revealRoom(origin,closing=false) {
     const r=panel.getBoundingClientRect();
     const x=origin?.width ? origin.left+origin.width/2-r.left : r.width/2;
     const y=origin?.height ? origin.top+origin.height/2-r.top : r.height*.93;
@@ -548,8 +569,9 @@ export function createDogRoom(phone, onChange, toggleFace) {
       maskImage:mask, maskRepeat:'no-repeat', maskSize:(2*radius)+'px '+(2*radius)+'px',
       maskPosition:(x-radius)+'px '+(y-radius)+'px'
     });
-    reveal=panel.animate([at((origin?.width||56)*.6),at(far*1.53)],{
-      duration:640, easing:'cubic-bezier(.32,.12,.23,1)'
+    const frames=[at(1),at(far*1.53)];
+    reveal=panel.animate(closing?frames.reverse():frames,{
+      fill:'both', duration:closing?420:640, easing:'cubic-bezier(.32,.12,.23,1)'
     });
   }
   function show() {
@@ -559,15 +581,24 @@ export function createDogRoom(phone, onChange, toggleFace) {
     out.clearRect(0, 0, 448, 960);
     movie.style.backgroundImage = `url("${base}stand.png${version}")`;
     panel.showModal(); onChange(true); play(reduced.matches ? 'idle1' : chooseIdle(['lap']), null, true); render();
-    if (!reduced.matches && history.state?.dogRoom) revealRoom(origin);
+    if (!reduced.matches && history.state?.dogRoom) {
+      revealRoom(origin);
+      reveal.onfinish=()=>reveal.cancel();
+    }
   }
   addEventListener('popstate', () => {
     if (new URL(location.href).searchParams.get('ui') !== 'shiba') close();
-    else if (!panel.open) show();
+    else if (leaving) {
+      reveal.onfinish=null;
+      reveal.cancel();
+      leaving=false;
+      panel.inert=false;
+    } else if (!panel.open) show();
   });
   return {
     track,
     get active() { return panel.open; },
+    get leaving() { return leaving; },
     open() {
       if (panel.open) return;
       const url = new URL(location.href);
