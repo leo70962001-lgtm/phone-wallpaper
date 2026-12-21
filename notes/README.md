@@ -238,20 +238,12 @@
 - 玻璃：數字裡面跟參考圖比（縮小 6 倍後的 MAE，避免背景雲形狀不同造成的偏差），自動搜尋 → 折射 thickness 0.6、彩虹邊 0.25；
   霧面上限 0.45（再高只是把我們跟參考不同的雲糊掉）。厚度比三種（0.012／0.03／0.06）→ 最薄的最像（參考是薄板）。
 
-### 單車女孩、草地奔跑（使用者給的兩張，2026-12-02）
-- 原圖 554×1212（截圖），裡面本來就有 13:46。Klein 1.8 MP 先「擦掉數字」（同時放大到 928×2032），乾淨的那張再拿掉人（bike: noperson；
-  meadow: noperson、nofence），人＝BiRefNet，影子從 clean/noperson 的亮度比烤進前景。`tools/build_people.py bike|meadow`。
-  背景圖層左右鏡射補邊 12 %、上下 6 %，視窗用整張的 95 %。DA3 起伏（relief.py：ground、rider、trees、grass、fence、legs、girl）。
-- 草地：原圖裡女孩夾在兩排數字中間（「13」在她後面、「46」擋住她後面那條腿）→ 女孩切成兩層：上半身（前景）／下半身＋影子（在時鐘後面），
-  交界在兩排數字中間（參考圖 y 621）。柵欄只留白色欄杆（Klein 重畫的草地差異不算），不補洞。
-- 數字：每個字的框跟原圖自動擬合（bike RMS 3.9 px：一行、底線往右下 baseSlope −0.108；meadow 5.6 px：兩排錯開 stagger 1.04、gap 0.168）。
-- 玻璃：新增漸層玻璃（clock.js `setGrad`：每個字由下往上乘一個顏色＋加一點亮，可以 > 1），在數字裡面跟原圖逐像素比自動搜尋：
-  bike MAE 34.5 → 16.6（上暗下亮帶暖的銀灰霧面）、meadow 43.2 → 17.2（乳白往下萊姆綠，「46」再亮一點）。
-
 ### 單車女孩、草地奔跑（使用者給的兩張，2026-12-02「加入這2張」）
 - 圖裡本來就有 13:46 → `ref/new2/bike.png`、`meadow.png`（554×1212 截圖）。Klein 先「擦掉數字」（同時放大到 928×2032），
-  再在乾淨的那張上拿掉人（noperson）、拿掉柵欄（nofence）；人＝BiRefNet；`tools/build_people.py bike|meadow`。
-  背景層左右鏡射補 12 %、上下 6 %，視窗用整張的 95 %。深度：DA3（`tools/relief.py`）。
+  再在乾淨的那張上拿掉人（noperson）、拿掉柵欄（nofence）；人＝BiRefNet，影子從 clean／noperson 的亮度比烤進前景；`tools/build_people.py bike|meadow`。
+  背景層左右鏡射補 12 %、上下 6 %，視窗用整張的 95 %。深度：DA3（`tools/relief.py`：ground、rider、trees、grass、fence、legs、girl）。
+- 第一次擬合（之後被下面的 pass line 取代）：bike RMS 3.9 px（一行、baseSlope −0.108）、meadow 5.6 px（stagger 1.04、gap 0.168）；
+  漸層玻璃第一版 bike MAE 34.5 → 16.6、meadow 43.2 → 17.2。
 - 草地那張原圖：「13」在女孩後面、「46」擋住她後面那隻腳（Klein 擦數字時把腳補回來了）→ 女孩切成上半身（前景）／下半身 `legs`（時鐘後面），
   切在第一排底和第二排頂中間（原圖 y 621），24 px 柔和交界。柵欄只取白色（亮、低飽和）而且兩張不一樣的地方、不補洞（欄杆圍起來的是草）。
 - 數字位置：每個字的框自動擬合（`web/js/_fit.js`，不發布）：單車 RMS 3.8 px（底線往右下 −0.128、字寬 ×1.34、冒號往下 0.24 字高 → clock.js `colonDrop`）、
