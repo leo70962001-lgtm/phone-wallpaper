@@ -1,4 +1,4 @@
-import { makeFall } from './petfall.js?v=mxxhy6i2';
+import { makeFall } from './petfall.js?v=mxxntusj';
 
 // All timings are relative to decoded video time. Only the normal contact
 // response samples silhouettes. Larger actions have their own impact cues.
@@ -9,6 +9,15 @@ export function iconMotion(panel, movie) {
   const jobs = [];
   let fall=null, started=false, previous=null, last=0;
   const springs=buttons.map(()=>({x:0,y:0,vx:0,vy:0}));
+  // Cat paw contact is earlier than the dog's jump. Run the same physical
+  // response over the remaining media time, including the return to the grid.
+  function progress(key,time){
+    if(panel.classList.contains('isCat')){
+      if(['anger1','anger2','hype1'].includes(key))return (time-.72)*2.45;
+      if(key==='love')return (time-.18)*1.1;
+    }
+    return time-cues[key];
+  }
   function reset() {
     fall?.dispose();
     fall=null;
@@ -22,6 +31,7 @@ export function iconMotion(panel, movie) {
     last=0;
   }
   function impact(key) {
+    const cat=panel.classList.contains('isCat');
     const rects=buttons.map(b=>b.querySelector('svg').getBoundingClientRect());
     const dog=movie.getBoundingClientRect();
     const at=(x,y)=>({x:dog.left+x*dog.width,y:dog.top+y*dog.height});
@@ -32,7 +42,7 @@ export function iconMotion(panel, movie) {
       jobs.push(job);
     };
     if (key==='dash') {
-      const source=at(.405,.59);
+      const source=cat?at(.405,.64):at(.405,.59);
       fall=makeFall(panel,buttons,source,true);
       const box=panel.getBoundingClientRect();
       const ripple=panel.querySelector('.petRipple');
@@ -50,11 +60,11 @@ export function iconMotion(panel, movie) {
       ],{duration:260,composite:'add'});
       ring.pause(); bump.pause(); jobs.push(ring,bump);
     } else if (key==='hype1'||key==='anger1') {
-      fall=makeFall(panel,buttons,key==='hype1'?at(.41,.77):at(.31,.49));
+      fall=makeFall(panel,buttons,cat?at(.465,.65):key==='hype1'?at(.41,.77):at(.31,.49));
     } else if (key==='bite'||key==='love') {
       const eating=key==='bite';
       const index=buttons.findIndex(b=>b.dataset.toy===(eating?'snack':'love'));
-      const r=rects[index], target=eating?at(.201,.402):at(.29,.47);
+      const r=rects[index], target=cat?at(.53,eating ? .684 : .63):eating?at(.201,.402):at(.29,.47);
       const dx=target.x-r.left-r.width/2, dy=target.y-r.top-r.height/2;
       const frames=[];
       // A single ballistic arc. The actual glass tile flies out of its slot.
@@ -73,7 +83,7 @@ export function iconMotion(panel, movie) {
     } else {
       // A bark propagates outward from the muzzle. Each icon takes its own
       // curved path instead of moving across the grid at a constant speed.
-      const mouth=at(.26,.47);
+      const mouth=cat?at(.53,.684):at(.26,.47);
       const slots=rects.map((_,i)=>i);
       for(let i=slots.length-1;i>0;i--){
         const j=Math.floor(Math.random()*i);
@@ -130,7 +140,7 @@ export function iconMotion(panel, movie) {
     clear(){reset();started=false;},
     advance(key,time) {
       if (!started) return;
-      const elapsed=time-cues[key];
+      const elapsed=progress(key,time);
       if (elapsed<0 || elapsed>=duration(key)) return;
       fall?.draw(elapsed);
       for(const job of jobs) job.currentTime=elapsed*1000;
@@ -138,7 +148,7 @@ export function iconMotion(panel, movie) {
     tick(key,time,disabled,frame){
       if(disabled){this.clear();return;}
       if(!(key in cues)){brush(frame,time);return;}
-      const elapsed=time-cues[key];
+      const elapsed=progress(key,time);
       if(elapsed<0)return;
       if(elapsed>=duration(key)){if(started)this.clear();return;}
       if(!started){started=true;impact(key);}

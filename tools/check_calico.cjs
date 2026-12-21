@@ -24,7 +24,7 @@ server.listen(0,'127.0.0.1',async()=>{
   page.on('response',r=>{if(r.url().includes('/calico/') && r.status()>=400)errors.push(r.url());});
   page.on('pageerror',e=>{console.log(e.message);errors.push(e.message);});
   page.on('requestfailed',r=>console.log(r.url().slice(0,100),r.failure().errorText));
-  page.setDefaultTimeout(18000);
+  page.setDefaultTimeout(30000);
   const ring=page.locator('[data-do=ring]');
   // Glass icons move continuously with parallax. Tap their actual screen centre.
   async function tapIcon(css){
@@ -42,7 +42,8 @@ server.listen(0,'127.0.0.1',async()=>{
     await page.mouse.move(x,y-85,{steps:3});
     await page.locator('.petChoice.chosen').waitFor();
     if(!ok)await page.mouse.move(x,y);
-    else await shot(await page.locator('.calicoRing').count()?'switch-dog':'switch-cat');
+    else await page.locator('.petChoice .live').waitFor();
+    if(ok)await shot(await page.locator('.calicoRing').count()?'switch-dog':'switch-cat');
     await page.mouse.up();
     await page.locator('.petChoice').waitFor({state:'hidden'});
     assert(!await page.locator('#dogRoom').isVisible());
@@ -52,18 +53,64 @@ server.listen(0,'127.0.0.1',async()=>{
   await push();
   await page.waitForURL(/#calico/);
   await page.waitForTimeout(1900);
+  const catIcon=page.locator('.calicoRing.catReady .dIn .catFrame');
+  await catIcon.waitFor();
+  const image=await catIcon.evaluate(c=>c.toDataURL());
+  await page.waitForFunction(data=>document.querySelector('.dIn .catFrame').toDataURL()!==data,image);
   await shot('home');
+  if(process.argv.includes('--ring')){assert.deepEqual(errors,[]);return;}
   await ring.tap();
   await page.waitForURL(/ui=calico/);
   await page.locator('#dogRoom[open].isCat').waitFor();
   await page.waitForFunction(()=>document.querySelector('#dogRoom video').currentTime>.2);
   await page.waitForTimeout(700);
   await shot('cat');
+  const waitClip=(key,t=.18)=>page.waitForFunction(([k,time])=>{
+    const v=document.querySelector('#dogRoom video');
+    return v.src.includes('/calico/'+k+'.mp4') && v.currentTime>=time && v.readyState>=2;
+  },[key,t]);
+  assert.equal(await page.locator('.petActions button').count(),19);
+  assert(!await page.locator('.petActions button[title=undefined]').count());
+  if(process.argv.includes('--actions')){
+    for(const [clip,control] of [['stretch','fun2'],['groom','idle2'],['meow','howl'],['alert','sorrow2'],['dash','dash']]){
+      await tapIcon('[data-clip='+control+']');
+      await waitClip(clip,clip==='dash'?1.55:.82);
+      if(clip==='dash')await page.waitForFunction(()=>[...document.querySelectorAll('.petActions button')].some(b=>b.style.transform.includes('rotate(')));
+      await shot('action-'+clip);
+      console.log('played',clip);
+    }
+    await waitClip('dash',3.25);
+    await shot('pressed');
+    await waitClip('dash',4.6);
+    await shot('slide');
+    await waitClip('dash',6.45);
+    await tapIcon('[data-toy=walk]');
+    await waitClip('lap',3.9);
+    assert.equal(await page.locator('.petFront').evaluate(e=>e.style.opacity),'1');
+    await shot('front');
+    await waitClip('lap',10.8);
+    await tapIcon('[data-toy=walk]');
+    await waitClip('walkout',.7);
+    await page.waitForFunction(()=>document.querySelector('.petPause').disabled);
+    await page.locator('.playField').evaluate(el=>el.click());
+    await waitClip('return',1.6);
+    await shot('return');
+    await waitClip('return',2.3);
+    console.log('walk and recall passed');
+    for(const [source,key] of [['anger2','meow'],['anger1','paw'],['hype1','paw']]){
+      await tapIcon('[data-clip='+source+']');
+      await page.waitForFunction(k=>document.querySelector('[data-clip='+k+']').getAttribute('aria-pressed')==='true',source);
+      await waitClip(key,1.02);
+      await shot('icons-'+source);
+      await waitClip(key,1.78);
+    }
+    console.log('cat icon actions passed');
+  }
   await page.locator('.petPause').tap();
   await page.locator('.petPause.stopped').waitFor();
   await tapIcon('[data-toy=love]');
   await page.waitForFunction(()=>document.querySelector('#dogRoom video').src.includes('blink.mp4') && document.querySelector('#dogRoom video').currentTime>.2);
-  for(const [key,control] of [['look','[data-toy=ball]'],['lick','[data-toy=snack]'],['yawn','[data-clip=meh2]'],['sleep','[data-toy=moon]']]){
+  for(const [key,control] of [['paw','[data-toy=ball]'],['lick','[data-toy=snack]'],['yawn','[data-clip=meh2]'],['sleep','[data-toy=moon]']]){
     await tapIcon(control);
     await page.waitForFunction(k=>{const v=document.querySelector('#dogRoom video');return v.src.includes('/calico/'+k+'.mp4') && v.currentTime>.25 && v.readyState>=2;},key);
     console.log('played',key);
@@ -79,6 +126,8 @@ server.listen(0,'127.0.0.1',async()=>{
   await page.waitForURL(/ui=shiba/);
   await page.waitForFunction(()=>document.querySelector('#dogRoom video').currentTime>.1);
   assert(!await page.locator('.isCat').count());
+  await page.waitForTimeout(500);
+  await shot('shiba-check');
   await page.goto(base+'#calico');
   await page.locator('#quickGlass').waitFor();
   await page.waitForTimeout(900);

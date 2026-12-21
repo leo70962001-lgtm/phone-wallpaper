@@ -4,6 +4,7 @@
 // 圖示全部自己畫（homeicons.js），每一個都真的有用；不放任何現成 App 的標誌。
 import { HomeGlass } from './homeglass.js';
 import { ICONS, GLYPH, weatherGlyph } from './homeicons.js';
+import { RingCat } from './ringcat.js';
 import { RingDog } from './shiba.js';
 import { HOME_STYLES, styleButtons, markStyle } from './glasspresets.js';
 
@@ -35,7 +36,7 @@ export class Home {
     this.p = 0; this.v = 0; this.to = 0; this.held = false;        // 0 = 鎖定畫面、1 = 桌面
     this.glass = new HomeGlass(renderer);
     Object.assign(this.glass.set, ls.get('homeglass', {}));
-    for (const [n, o] of [['dock', { white: 0.1 }], ['folder', { white: 0.1 }], ['steps', { white: 0.66, rim: 1.3, bend: 28 }]]) this.glass.panel(n, o);
+    for (const [n, o] of [['dock', { white: 0.1 }], ['petLens', { white:.14, rim:1.65, bend:54 }], ['folder', { white: 0.1 }], ['steps', { white: 0.66, rim: 1.3, bend: 28 }]]) this.glass.panel(n, o);
     this.frozen = null; this.card = 1; this.cardT = 0; this.hidden = false; this.seen = false; this.ready = false;
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone, here = CITIES.find((c) => c[1] === tz) || CITIES[6];
     const saved = ls.get('cities', null);
@@ -72,6 +73,8 @@ export class Home {
     this.phone.insertBefore(el, document.getElementById('sceneName'));
     this.$ = (s) => el.querySelector(s);
     this.dog = new RingDog(this.$('#dock [data-do="ring"]'), ICONS.ring);
+    this.cat = new RingCat(this.dog.btn);
+    this.pull=this.speed=this.pressure=0;
     this.toastEl = Object.assign(document.createElement('div'), { id: 'hToast' }); this.phone.appendChild(this.toastEl);
     this.hint = Object.assign(document.createElement('div'), { id: 'hHint', innerHTML: '<i></i>上滑進桌面' }); this.phone.appendChild(this.hint);
     // 選城市／桌面設定：同一張從下面滑上來的玻璃面板（樣式跟玻璃設定一樣）
@@ -140,7 +143,7 @@ export class Home {
   }
   openSettings() {
     const g = this.glass.set;
-    this.sheet.firstChild.innerHTML = `<div class="gtitle">桌面玻璃<span>Dock、資料夾、時鐘</span></div>
+    this.sheet.firstChild.innerHTML = `<div class="gtitle">桌面玻璃<span>Dock、圓鈕、資料夾、時鐘</span></div>
       ${styleButtons(HOME_STYLES)}
       ${GSET.map(([k, n, lo, hi, st]) => `<label class="grow"><span>${n}</span><input type="range" data-k="${k}" min="${lo}" max="${hi}" step="${st}" value="${g[k]}"><b>${(+g[k]).toFixed(2)}</b></label>`).join('')}
       <div class="seg"><button type="button" data-side="0">左邊 · ${this.city[0][0]}</button><button type="button" data-side="1">右邊 · ${this.city[1][0]}</button><button type="button" data-act="lockglass">鎖定畫面的玻璃</button></div>
@@ -265,7 +268,34 @@ export class Home {
     }
     if (this.p > 0.5 && !this.seen) { this.seen = true; this.battery(); this.weather(0); this.weather(1); }
     if (this.p === 1 && !this.hidden && !document.hidden && now - this.cardT > 7000 && this.scenes.length > 2) this.setCard(this.card + 1);
-    this.dog.tick(dt, !this.dog.btn.classList.contains('calicoRing') && this.p > 0.4 && !this.hidden && !document.hidden, clamp(ex, -1, 1), clamp(ey, -1, 1));
+    if(this.p>.4 && !this.hidden && !document.hidden){
+      const ring=this.dog.btn, cat=ring.classList.contains('calicoRing');
+      const picking=ring.classList.contains('picking');
+      if(cat || picking)this.cat.tick(dt,clamp(ex,-1,1),clamp(ey,-1,1));
+      this.dog.tick(dt,!cat || picking,clamp(ex,-1,1),clamp(ey,-1,1));
+      if(picking){
+        const preview=this.el.querySelector('.petChoice canvas');
+        const source=cat?this.dog.cv[0]:this.cat.parts[0].canvas;
+        if(cat?this.dog.cur:this.cat.frame!==undefined){
+          const g=preview.getContext('2d');
+          g.clearRect(0,0,160,160);
+          g.drawImage(source,0,-16,160,176);
+          preview.parentElement.classList.add('live');
+        }
+      }
+      // One spring drives the DOM layers and the refracting contour underneath.
+      const goal=this.cat.still.matches?0:this.pressure;
+      for(let t=Math.min(.08,dt);t>0;t-=.008){
+        const h=Math.min(t,.008);
+        this.speed+=(450*(goal-this.pull)-26*this.speed)*h;
+        this.pull+=this.speed*h;
+      }
+      const p=this.pull, x=1-p*.08, y=1+p*.16, up=Math.max(0,p)*12;
+      ring.style.transform='translateY('+(-up/1.86)+'%) scale('+x+','+y+')';
+      ring.style.setProperty('--glint',(clamp(ex,-1,1)*22+p*18).toFixed(1)+'deg');
+      const k=this.glass.k,dock=this.glass.panels.get('dock').r;
+      if(dock)this.glass.place('petLens',dock.cx+(.75-92*x)*k,dock.cy+(.25-up-92*y)*k,184*x*k,184*y*k,92*Math.min(x,y));
+    }
     this.tickTime();
     return this.p;
   }

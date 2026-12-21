@@ -1,4 +1,4 @@
-import {chooseIdle,restSequence,catIdle} from '../web/js/petidle.js';
+import {chooseIdle,restSequence,catIdle,roomCatIdle} from '../web/js/petidle.js';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 // Probe both ends of the random interval across every time transition.
@@ -62,3 +62,18 @@ for(const h of [6,18]){
 }
 assert(stats[8].play>stats[13].play+30 && stats[18].play>stats[13].play+35);
 console.table(cats.filter(s=>[2,6,8,11,13,18,21].includes(s.h)));
+const repertoire=new Set();
+for(let h=0;h<24;h++){
+  let history=[],trips=0;
+  for(let i=0;i<1000;i++){
+    const key=roomCatIdle(history,new Date(2026,11,17,h,i%60),rand);
+    assert(key && key!==history.at(-1));
+    if(key==='lap')trips++;
+    repertoire.add(key);
+    history=[...history.slice(-8),key];
+  }
+  if([6,18].includes(h))assert(trips>0);
+  if([2,13,23].includes(h))assert.equal(trips,0);
+}
+assert.equal(repertoire.size,11);
+for(const k of repertoire)assert(existsSync(new URL('../web/assets/play/calico/'+k+'.mp4',import.meta.url)),k);

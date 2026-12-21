@@ -82,7 +82,26 @@ export function catIdle(last,now=new Date(),random=Math.random){
   const h=now.getHours()+now.getMinutes()/60+now.getSeconds()/3600;
   const i=catHours.findIndex(row=>row[0]>h);
   const a=catHours[i-1],b=catHours[i],t=(h-a[0])/(b[0]-a[0]);
-  const keys=Object.keys(catLabels);
+  const keys=['blink','look','lick','yawn','sleep'];
   const weights=keys.map((k,j)=>(a[j+1]*(1-t)+b[j+1]*t)*(k===last?0:1));
   return weightedClip(keys,weights,random);
+}
+
+// Expand alert and grooming periods while keeping the compact dock repertoire separate.
+Object.assign(catLabels,{alert:'站著聽一聽',rise:'起來囉',lie:'趴下來',stretch:'伸懶腰',paw:'伸爪拍一拍',meow:'喵～',groom:'舔爪洗臉',
+  dash:'衝過來撞玻璃',lap:'繞一圈',walkout:'走出去',return:'回來囉！'});
+export function roomCatIdle(history,now=new Date(),random=Math.random){
+  const last=history.at(-1);
+  const base=catIdle(last,now,random);
+  const h=now.getHours();
+  const active=(h>=5 && h<10)||(h>=16 && h<21);
+  const options={
+    look:active?['look','alert','meow','paw','lap','stretch','alert']:['look','alert','meow'],
+    lick:['lick','groom','groom'],
+    yawn:['yawn','yawn','stretch'],
+    blink:last==='sleep'?['blink','stretch']:['blink'],
+    sleep:['sleep']
+  }[base];
+  const pool=options.filter(k=>!history.slice(-2).includes(k) && (k!=='lap'||!history.includes(k)));
+  return pool.length?pool[Math.floor(random()*pool.length)]:base;
 }

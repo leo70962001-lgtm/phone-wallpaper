@@ -4,7 +4,7 @@ export function setupPetPicker(home,change){
   const bubble=document.createElement('div');
   bubble.className='petChoice';
   bubble.hidden=true;
-  bubble.innerHTML='<div></div><b></b>';
+  bubble.innerHTML='<div><canvas width="160" height="160"></canvas></div><b></b>';
   bubble.setAttribute('aria-hidden','true');
   home.el.append(bubble);
   let cat=false,press,blocked=false;
@@ -24,11 +24,14 @@ export function setupPetPicker(home,change){
   function cancel(){
     clearTimeout(press?.timer);
     press=null;
+    home.pressure=0;
+    bubble.firstChild.classList.remove('live');
     bubble.hidden=true;
     ring.classList.remove('picking');
   }
   function aim(x,y){
     const d=press.y-y;
+    home.pressure=Math.min(1,Math.max(0,d/press.size));
     press.chosen=d>press.size*.65 && Math.abs(x-press.x)<press.size*1.25;
     bubble.classList.toggle('chosen',press.chosen);
     bubble.querySelector('b').textContent=press.chosen?'放開切換':'↑ 上推換'+(cat?'柴犬':'三花貓');
@@ -40,6 +43,7 @@ export function setupPetPicker(home,change){
     blocked=false;
     ring.setPointerCapture(e.pointerId);
     const r=ring.getBoundingClientRect(),h=home.el.getBoundingClientRect();
+    home.pressure=-.65;
     press={id:e.pointerId,x:e.clientX,y:e.clientY,size:r.width};
     press.timer=setTimeout(()=>{
       blocked=true;

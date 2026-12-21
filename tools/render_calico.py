@@ -39,14 +39,39 @@ plate=Image.new('RGB',im.size,(90,164,198))
 plate.paste(im,mask=im.getchannel('A'))
 plate.resize((size,size),Image.Resampling.LANCZOS).save(inp/'plate.png')
 acts={'blink':'Slowly closes both eyes fully, rests with eyes shut, then gently opens both eyes.', 'look':'Its ears swivel and it turns its head to look to the left, then calmly faces us again.', 'lick':'Licks its own pink nose with its small pink tongue and closes its mouth again.', 'yawn':'Closes both eyes, opens its mouth very wide for a big sleepy yawn, then closes its mouth and looks back at us.'}
-for i,(key,motion) in enumerate(acts.items()):
+Image.new('RGB',(size,size),(90,164,198)).save(inp/'empty.png')
+plate.crop((130,110,444,424)).resize((size,size)).save(inp/'nose.png')
+wide=Image.new('RGB',(size,size),(90,164,198))
+wide.paste(plate.resize((254,254),Image.Resampling.LANCZOS),(130,115))
+wide.save(inp/'wide.png')
+actions={
+    'standup':('wide',None,'The calico cat raises its head and stands up on all four paws. It stays standing, ears upright looking into the camera, front paws slightly apart, hind legs visible to the right, whole body in frame from ears to paws.'),
+    'wideout':('wide','empty','The calico cat stands up, turns to its right and quickly walks out of frame on the right edge. Entire animal leaves. Camera stays fixed.'),
+    'widein':('empty','wide','One calico cat walks in from the right edge on all fours and then lies down looking into camera. Its ears, back and paws entirely in the frame.'),
+    'paw':('plate','plate','Crouches low, then suddenly pounces forward reaching out with a white front paw to swipe toward the lens, then pulls paw back.'),
+    'rush':('plate','nose','Runs straight towards camera very fast then presses its pink nose and cheeks right up against the glass lens.'),
+    'stretch':('plate','plate','Stretches both front legs far forward, bows its head down low and arches its back up in a long cat stretch. Relaxes again.'),
+    'meow':('plate','plate','Tilts head upward and opens mouth to meow twice, then relaxes.'),
+    'groom':('plate','plate','Raises one white paw and licks it several times to groom itself then puts it down.'),
+    'alert':('upright','upright','Stays standing on all four paws and looks into camera, blinks, ears twitch, then glances slightly to the side and back, gentle breathing, paws firmly planted in place.'),
+}
+for i,(key,motion) in enumerate(list(acts.items())+[(k,v[2]) for k,v in actions.items()]):
     folder=root/key
     if (folder/'done.json').exists():continue
     folder.mkdir(exist_ok=True)
     g=json.loads((here/'shiba_h3.json').read_text())
     g['img1']['inputs']['image']='plate.png'
     g['i2v']['inputs'].update(prompt='Fixed camera, real calico cat lying down on a perfectly solid light blue backdrop. '+motion+' Body and white paws remain still, fur markings unchanged. No camera movement.',length=56 if key=="blink" else 39,width=size,height=size,first_frame=['img1',0],last_frame=['img1',0])
-    g['noise']['inputs']['noise_seed']=17+i
+    if key in actions:
+        start,end,_=actions[key]
+        g['img1']['inputs']['image']=start+'.png'
+        if start=='upright':
+            candidate=root/'standup/038.png'
+            Image.open(candidate).save(inp/'upright.png')
+        if end:g['img2']=node('LoadImage',image=end+'.png')
+        g['i2v']['inputs'].update(prompt='Locked stationary wide camera. Real calico cat on solid flat blue seamless background. '+motion+' Natural motion, consistent fur, no objects, no camera movement.',last_frame=['img2',0],length=56 if key in ('stretch','groom','wideout','widein') else 39)
+        if not end:g['i2v']['inputs'].pop('last_frame')
+    g['noise']['inputs']['noise_seed']={'standup':21,'wideout':27,'widein':44,'paw':21,'rush':24,'stretch':25,'meow':26,'groom':27,'alert':28}.get(key,17+i)
     g['save']['inputs']['filename_prefix']=key
     print('START',key,flush=True)
     files=sorted((base/"output").glob(key+"_*.png")) if key=="blink" else []

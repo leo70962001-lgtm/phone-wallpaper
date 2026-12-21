@@ -410,3 +410,9 @@
 - 依 [貓的慢眨眼研究](https://www.nature.com/articles/s41598-020-73426-0) 與 [活動時間研究](https://www.sciencedirect.com/science/article/pii/S0168159123002666) 規劃。權重由動畫設計決定，未推論單隻家貓的生理作息。
 - tools/check_idle.mjs 各模擬 24 萬次。02、08、13、18 時，貓側看及舔鼻分別 4.47%、68.90%、13.47%、71.67%，柴犬活潑組 0%、50.89%、3.31%、55.79%。統計為待機次數，手動互動不受限。
 - tools/check_calico.cjs docs 測試手機切換、取消、點擊、暫停、設定與回程。原先缺少卡片、柴犬預覽裁掉臉，補 card.webp 並修正取景。視差中圖示持續移動，依 [Playwright](https://playwright.dev/docs/actionability) 改用實際中心座標做觸控測試。實機相機仍待核對。
+
+## 三花貓全身與圓鈕互動（2026-12-22）
+- 對照前版 cad3197。原先球、散步和撞玻璃都側看，現在 19 格共用柴犬的圖示、物理掉落、玻璃與頁面流程。三花貓有 16 段無聲 H.264 動畫，從站姿進場，趴下再撲球、舔爪或伸展。睡覺可點醒，地圖能繞行、走出及叫回。撞擊取原片最後一幀做鼻口受壓，滑出後從右側走回。原相片在尾部裁切，保留自然出框。以 448×960 畫布量測，站高約 315 對柴犬 417，腳底 773 對 772。
+- 第 10 案的 gen.py、prompt-idle1、prompt-fun2 和 shiba-moods-mid 圖提供固定鏡位及動作接點參考。用原照經 BiRefNet 去背後做 ComfyUI H3 首尾影格。第一次起身截頭，改寬構圖，兩個耳尖分別補邊。圖示換前後層只在透明幀，球落點依前掌換算。桌面用 136 格 WebP 和共用 WebGL 折射，按壓、上推及放開使用同一組彈簧參數。
+- 參考 [Cats Protection](https://www.cats.org.uk/help-and-advice/cat-behaviour/cats-and-play) 追逐與拍玩具、[Blue Cross](https://www.bluecross.org.uk/advice/cat/how-to-make-a-cat-wand) 移動玩具、[FCI](https://fci.be/Nomenclature/Standards/257g05-en.pdf) 及 [家貓肩高](https://www.adoptapet.com/cat-breeds/domestic-shorthair)。尺寸與時段為演出調整。早晚較常撲抓與繞行，中午和深夜多休息。撞玻璃只由手動觸發。
+- 重建時依序執行 tools/render_calico.py、tools/pack_calico.py blink look lick yawn sleep、tools/pack_cat_actions.py standup alert paw stretch groom meow walk、tools/build_cat_ring.py。測試 node tools/check_idle.mjs 和 node tools/check_calico.cjs docs --actions。測試桌面瀏覽器模擬觸控，實機相機及原生全螢幕待驗。

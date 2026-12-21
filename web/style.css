@@ -485,14 +485,28 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 
 /* Long press and slide from the desktop ring. */
 #dock .dog { touch-action:none; -webkit-touch-callout:none; }
-#dock .dog.calicoRing :is(canvas,.dZ) { display:none; }
+#dock .dog .catFrame, #dock .dog.calicoRing :is(canvas:not(.catFrame),.dZ) { display:none; }
+#dock .dog.calicoRing.catReady .catFrame { display:block; opacity:1; }
+#dock .dog.calicoRing.catReady .dIn { background:none; }
 #dock .dog.calicoRing .dIn, .petChoice div { background:#f6e4d3 url(scenes/calico/portrait.webp) center / cover; }
-#dock .dog.picking { filter:brightness(1.13); }
+#dock .dog.picking { filter:brightness(1.08); }
+#dock .dog svg { opacity:.24; filter:none; }
+#dock .dog::after {
+  content:""; position:absolute; inset:1%; border-radius:50%; pointer-events:none;
+  transform:rotate(var(--glint,0deg));
+  background:radial-gradient(ellipse 34% 9% at 44% 7%,#fffe,transparent 95%),
+    radial-gradient(ellipse 32% 8% at 62% 94%,#adfaffd9,transparent),
+    radial-gradient(circle,transparent 54%,#ddf5ff33 61%,#6c9acc44 64%,#fff8 70%);
+  box-shadow:inset 1px 1.5px 1px #ffffffe0,inset -1px -1px 1px #cffaffd9;
+}
+.petChoice div { overflow:hidden; transition:scale .18s; }
+.petChoice canvas { display:block; width:100%; }
+.petChoice.petChoice div.live { background:#effbff55; backdrop-filter:blur(8px); }
 .petChoice { position:absolute; z-index:6; pointer-events:none; transform:translate(-50%,-100%); display:grid; justify-items:center; gap:.42em; font:600 calc(var(--w)*.033)/1.4 system-ui; }
 .petChoice[hidden] { display:none; }
 .petChoice div { width:calc(var(--w)*.195); aspect-ratio:1; border-radius:50%; border:3px solid #fffd; box-shadow:0 6px 20px #15243955; }
 .petChoice.showDog div { background:#e2eeff url(assets/play/stand.png) 3% 43% / 190% auto no-repeat; }
 .petChoice b { padding:.34em .92em; border-radius:2em; background:#152539cb; color:white; white-space:nowrap; }
 .petChoice.chosen b { background:#00644e; }
-#dogRoom.isCat .petMovie { bottom:calc(var(--w)*-.212); }
+
 .petChoice.chosen div { scale:1.12; border-color:#afffe4; }
