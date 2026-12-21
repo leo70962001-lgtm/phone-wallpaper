@@ -1,9 +1,9 @@
-import { chooseIdle, restSequence, catIdle, catLabels } from './petidle.js?v=mxxgx43l';
-import { createDust } from './petdust.js?v=mxxgx43l';
-import { createPetLens } from './petlens.js?v=mxxgx43l';
-import { setupGlass } from './petglass.js?v=mxxgx43l';
-import { apps, dock, setAppTime } from './peticons.js?v=mxxgx43l';
-import { iconMotion } from './petmotion.js?v=mxxgx43l';
+import { chooseIdle, restSequence, catIdle, catLabels } from './petidle.js?v=mxxhsiz5';
+import { createDust } from './petdust.js?v=mxxhsiz5';
+import { createPetLens } from './petlens.js?v=mxxhsiz5';
+import { setupGlass } from './petglass.js?v=mxxhsiz5';
+import { apps, dock, setAppTime } from './peticons.js?v=mxxhsiz5';
+import { iconMotion } from './petmotion.js?v=mxxhsiz5';
 // 直式原片只在進入互動頁時載入。桌面的透明圖集保留原本的播放位置。
 const choices = {
   curious: '歪頭聽你說', cheeky: '吐舌頭',

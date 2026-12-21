@@ -41,6 +41,19 @@ const links={
   dash:['idle2','idle1'], hype1:['idle2','joy2'], cheeky:['fun1','fun2'], meh1:['idle2','fun1']
 };
 
+function weightedClip(keys,weights,random){
+  let pick=random()*weights.reduce((total,n)=>total+n,0);
+  let lastEligible;
+  for(let i=0;i<keys.length;i++){
+    if(weights[i]<=0) continue;
+    lastEligible=keys[i];
+    pick-=weights[i];
+    if(pick<0) return keys[i];
+  }
+  // Rounding near 1 can leave a tiny remainder. Never pick an excluded clip.
+  return lastEligible;
+}
+
 export function chooseIdle(history,now=new Date(),random=Math.random,follow=false){
   const row=rhythm(now), energy=row.at(-1), last=history.at(-1);
   const settling=['sorrow1','meh2','lap','dash','hype1','return'].includes(last);
@@ -54,12 +67,7 @@ export function chooseIdle(history,now=new Date(),random=Math.random,follow=fals
     const cooldown=recent.includes(key)?Math.max(0,1-3*energy):1;
     return row[i]*cooldown*repeat*(related ? .12:1)*(link ? (follow?5:2):1)*(abrupt ? .04:1);
   });
-  let pick=random()*weights.reduce((total,n)=>total+n,0);
-  for(let i=0;i<clips.length;i++){
-    pick-=weights[i];
-    if(pick<0) return clips[i];
-  }
-  return 'idle1';
+  return weightedClip(clips,weights,random);
 }
 
 // Columns: slow blink, listen, lick, yawn, sleep. Local time, including midnight.
@@ -76,6 +84,5 @@ export function catIdle(last,now=new Date(),random=Math.random){
   const a=catHours[i-1],b=catHours[i],t=(h-a[0])/(b[0]-a[0]);
   const keys=Object.keys(catLabels);
   const weights=keys.map((k,j)=>(a[j+1]*(1-t)+b[j+1]*t)*(k===last?0:1));
-  let pick=random()*weights.reduce((x,y)=>x+y,0);
-  return keys.find((k,j)=>(pick-=weights[j])<0) || 'blink';
+  return weightedClip(keys,weights,random);
 }

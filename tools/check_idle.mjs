@@ -1,6 +1,22 @@
 import {chooseIdle,restSequence,catIdle} from '../web/js/petidle.js';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
+// Probe both ends of the random interval across every time transition.
+{
+  let history=[], lastCat=null, follow=false;
+  for(let minute=0;minute<1440;minute++){
+    const now=new Date(2026,11,22,0,minute,59);
+    for(const x of [0,.5,1-Number.EPSILON]){
+      const dog=chooseIdle(history,now,()=>x,follow);
+      follow=!follow;
+      const cat=catIdle(lastCat,now,()=>x);
+      assert(dog && !history.slice(-2).includes(dog), `dog repeat at minute ${minute}, random ${x}`);
+      assert(cat && cat!==lastCat);
+      history=[...history.slice(-5),dog];
+      lastCat=cat;
+    }
+  }
+}
 let seed=131;
 const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
 const seen=new Set(), stats=[];
