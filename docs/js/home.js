@@ -2,10 +2,10 @@
 // 鎖定畫面往上滑 → 桌面；桌面往下滑（或點圓點左邊的鎖）→ 回鎖定畫面。兩頁後面都是同一張會動的 3D 桌布。
 // 版面照截圖量的（927×2000，單位 u = 畫面寬 / 927）；玻璃在 homeglass.js（WebGL），字和圖示是一般的 DOM。
 // 圖示全部自己畫（homeicons.js），每一個都真的有用；不放任何現成 App 的標誌。
-import { HomeGlass } from './homeglass.js?v=mxrmi1cr';
-import { ICONS, GLYPH, weatherGlyph } from './homeicons.js?v=mxrmi1cr';
-import { RingDog } from './shiba.js?v=mxrmi1cr';
-import { HOME_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxrmi1cr';
+import { HomeGlass } from './homeglass.js?v=mxxgx43l';
+import { ICONS, GLYPH, weatherGlyph } from './homeicons.js?v=mxxgx43l';
+import { RingDog } from './shiba.js?v=mxxgx43l';
+import { HOME_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxxgx43l';
 
 // 兩個時鐘可以選的城市：[名稱, 時區, 緯度, 經度]
 const CITIES = [
@@ -265,7 +265,7 @@ export class Home {
     }
     if (this.p > 0.5 && !this.seen) { this.seen = true; this.battery(); this.weather(0); this.weather(1); }
     if (this.p === 1 && !this.hidden && !document.hidden && now - this.cardT > 7000 && this.scenes.length > 2) this.setCard(this.card + 1);
-    this.dog.tick(dt, this.p > 0.4 && !this.hidden && !document.hidden, clamp(ex, -1, 1), clamp(ey, -1, 1));
+    this.dog.tick(dt, !this.dog.btn.classList.contains('calicoRing') && this.p > 0.4 && !this.hidden && !document.hidden, clamp(ex, -1, 1), clamp(ey, -1, 1));
     this.tickTime();
     return this.p;
   }

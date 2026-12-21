@@ -403,3 +403,10 @@
 - web/js/fullscreen.js 依 [Fullscreen API](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestFullscreen) 在使用者點擊時切換。無支援時依 [Apple 主畫面說明](https://support.apple.com/zh-tw/guide/iphone/iphea86e5236/ios) 提示操作。
 - web/js/main.js、web/style.css 調整直式手機底距並移除模擬手勢條。web/js/dogroom.js 直式頁內切換沿用目前歷史項目，以桌面鍵回去。
 - 模擬進入、退出、無支援提示以及待機測試通過。docs/ 為發布版。外部播放器控制列及未回報工具列高度的內嵌瀏覽器仍受宿主控制。
+
+### 2026-12-22 三花貓與寵物切換
+- 依提供照片製作暖光三花貓。保留原版窗邊貓及柴犬。桌面中央圓鈕長按 420ms 顯示另一隻，上推超過鈕寬 65% 後鬆手切換，移回取消。短按開啟所選寵物。參考 [Pointer capture](https://developer.mozilla.org/en-US/docs/Web/API/Element/setPointerCapture)。
+- 原圖在 work/pet/calico/source.png。tools/render_calico.py 依 [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) 去背，ComfyUI H3 以同一張首尾格製作 56 格慢眨眼、39 格側看、舔鼻、打哈欠。[H3 節點](https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_minimax_h3.py) 會將 40 格上調至 56 格，已核實輸出並保留。tools/pack_calico.py 以閉眼段循環延長成打盹，五段均無音軌。tools/build_calico.py 輸出分層桌布與卡片。
+- 依 [貓的慢眨眼研究](https://www.nature.com/articles/s41598-020-73426-0) 與 [活動時間研究](https://www.sciencedirect.com/science/article/pii/S0168159123002666) 規劃。權重由動畫設計決定，未推論單隻家貓的生理作息。
+- tools/check_idle.mjs 各模擬 24 萬次。02、08、13、18 時，貓側看及舔鼻分別 4.47%、68.90%、13.47%、71.67%，柴犬活潑組 0%、50.89%、3.31%、55.79%。統計為待機次數，手動互動不受限。
+- tools/check_calico.cjs docs 測試手機切換、取消、點擊、暫停、設定與回程。原先缺少卡片、柴犬預覽裁掉臉，補 card.webp 並修正取景。視差中圖示持續移動，依 [Playwright](https://playwright.dev/docs/actionability) 改用實際中心座標做觸控測試。實機相機仍待核對。

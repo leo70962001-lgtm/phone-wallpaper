@@ -1,4 +1,4 @@
-import { chooseIdle, restSequence } from './petidle.js';
+import { chooseIdle, restSequence, catIdle, catLabels } from './petidle.js';
 import { createDust } from './petdust.js';
 import { createPetLens } from './petlens.js';
 import { setupGlass } from './petglass.js';
@@ -158,6 +158,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
         frame.data[i+3] = a < 8 ? 0 : a >= 238 ? 255 : a;
       }
       const t=metadata?.mediaTime ?? video.currentTime;
+      if(cat && queuedCat && current==='sleep' && t<6.15)video.currentTime=6.2;
       if(current==='dash' && t>=38/28 && video.playbackRate!==1) video.playbackRate=1;
       const lap=current==='lap';
       const beat=Math.floor(t/2.5);
@@ -179,11 +180,35 @@ export function createDogRoom(phone, onChange, toggleFace) {
     }
     frameId = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(render) : requestAnimationFrame(render);
   }
+  let cat=false, queuedCat=null;
+  const catMap={fun2:'yawn',fun1:'look',beg:'blink',anger2:'look',walk:'look',moon:'sleep',
+    joy2:'blink',anger1:'yawn',love:'blink',sorrow2:'sleep',hype1:'look',idle2:'lick',
+    dash:'look',ball:'look',howl:'yawn',sorrow1:'sleep',snack:'lick',meh2:'yawn',meh1:'look'};
   const walk = panel.querySelector('[data-toy="walk"]');
   let historyKeys = [], effect, away = false;
   let current, taps, paused, sequence = 0;
   let rest=null, pose=null, pending=null, automaticClip=false, linked=false;
   const sustained=new Set(['fun1','fun2','beg','idle2','howl','curious','joy2','sorrow2']);
+  function catPlay(key,auto=false){
+    if(!auto && !paused && !video.ended && !video.error && current){
+      queuedCat=key;
+      if(current==='sleep' && video.currentTime<6.2 && video.readyState>=2) video.currentTime=6.2;
+      return;
+    }
+    current=key;
+    automaticClip=auto;
+    action='calico';
+    queuedCat=null;
+    field.setAttribute('aria-label','摸摸三花貓，隨機互動');
+    if(reduced.matches && auto){
+      status.textContent='點我，陪我玩';
+      pauseState(true);
+      video.src=base+'calico/blink.mp4'+version;
+      return;
+    }
+    segment('calico/'+key,catLabels[key]);
+    video.playbackRate=auto && key==='sleep' ? .85 : 1;
+  }
   function nextIdle(){
     const follow=!linked && Math.random()<.57;
     linked=follow;
@@ -247,6 +272,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
     });
   }
   function play(key, toy, automatic = false) {
+    if(cat){catPlay(catMap[toy || key] || 'look');return;}
     if(rest){
       wake(key==='sorrow1' ? ()=>play('idle1') : ()=>play(key,toy,automatic));
       return;
@@ -323,6 +349,11 @@ export function createDogRoom(phone, onChange, toggleFace) {
   }
   video.onended = () => {
     if (!panel.open || !video.ended) return;
+    if(cat){
+      const next=queuedCat;
+      catPlay(next || catIdle(current),!next);
+      return;
+    }
     if(pose){
       if(pose.phase==='hold')pose.cycles--;
       if(pose.phase!=='out'){
@@ -431,7 +462,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
     panel.classList.remove('dragPage');
     panel.style.removeProperty('--drag-page');
     panel.classList.toggle('wallOnly',plain);
-    panel.setAttribute('aria-label',plain?'柴犬桌布，向左滑回圖示頁':'柴犬互動頁，向右滑看桌布');
+    panel.setAttribute('aria-label',(cat?'三花貓':'柴犬')+(plain?'桌布，向左滑回圖示頁':'互動頁，向右滑看桌布'));
     const hidden=plain || grid.inert;
     viewButton.lastChild.textContent=hidden?'顯示':'隱藏';
     viewButton.setAttribute('aria-label',hidden?'顯示圖示':'隱藏圖示');
@@ -491,6 +522,11 @@ export function createDogRoom(phone, onChange, toggleFace) {
   glass.addEventListener('input', () => lens());
   glass.querySelector('.restore').addEventListener('click', () => lens());
   field.onclick = e => {
+    if(cat){
+      const options=['lick','blink','look','yawn'].filter(k=>k!==current);
+      catPlay(options[Math.floor(Math.random()*options.length)]);
+      return;
+    }
     if(pose){releasePose(nextIdle);return;}
     if(rest){wake(()=>play('idle1'));return;}
     if (current === 'walkout') { play('return', 'walk'); return; }
@@ -583,21 +619,41 @@ export function createDogRoom(phone, onChange, toggleFace) {
       fill:'both', duration:closing?420:640, easing:'cubic-bezier(.32,.12,.23,1)'
     });
   }
+  const petButtons=[...grid.querySelectorAll('button')].filter(b=>b.dataset.clip!=='meh1');
+  const dogNames=petButtons.map(b=>[b.title,b.getAttribute('aria-label')]);
   function show() {
+    cat=new URL(location.href).searchParams.get('ui')==='calico';
+    queuedCat=null;
+    panel.classList.toggle('isCat',cat);
+    panel.setAttribute('aria-label',cat?'三花貓互動頁':'柴犬互動頁');
+    glass.querySelector('.turn').textContent=cat?'三花貓側看':'柴犬回頭看';
+    petButtons.forEach((b,i)=>{
+      const key=b.dataset.toy || b.dataset.clip;
+      b.title=cat?catLabels[catMap[key]]:dogNames[i][0];
+      b.setAttribute('aria-label',cat?apps[key][0]+'，'+b.title:dogNames[i][1]);
+      b.setAttribute('aria-pressed','false');
+    });
+    front.hidden=true;
+    front.style.opacity='0';
+    movie.hidden=false;
+    pause.disabled=false;
     const origin=phone.querySelector('[data-do="ring"]')?.getBoundingClientRect();
     taps = []; historyKeys = [];
     lastFrame=-1;
     updateTime(); clockTimer = setInterval(updateTime, 10000);
     out.clearRect(0, 0, 448, 960);
-    movie.style.backgroundImage = `url("${base}stand.png${version}")`;
-    panel.showModal(); onChange(true); play(reduced.matches ? 'idle1' : chooseIdle(['lap']), null, true); render();
+    movie.style.backgroundImage = `url("${base}${cat?"calico/":""}stand.png${version}")`;
+    panel.showModal(); onChange(true,cat);
+    if(cat)catPlay(catIdle(null),true);
+    else play(reduced.matches ? 'idle1' : chooseIdle(['lap']), null, true);
+    render();
     if (!reduced.matches && history.state?.dogRoom) {
       revealRoom(origin);
       reveal.onfinish=()=>reveal.cancel();
     }
   }
   addEventListener('popstate', () => {
-    if (new URL(location.href).searchParams.get('ui') !== 'shiba') close();
+    if (!['calico','shiba'].includes(new URL(location.href).searchParams.get('ui'))) close();
     else if (leaving) {
       reveal.onfinish=null;
       reveal.cancel();
@@ -618,11 +674,12 @@ export function createDogRoom(phone, onChange, toggleFace) {
       }
       if(paused) lens();
     },
-    open() {
+    open(isCat=false) {
       if (panel.open) return;
+      const target=isCat?'calico':'shiba';
       const url = new URL(location.href);
-      if (url.searchParams.get('ui') !== 'shiba') {
-        url.searchParams.set('ui', 'shiba');
+      if (url.searchParams.get('ui') !== target) {
+        url.searchParams.set('ui', target);
         // Avoid creating a Back entry that brings up the host app's toolbar.
         if(!phone.classList.contains('framed')) history.replaceState({dogRoom:true,inlineRoom:true},'',url);
         else history.pushState({dogRoom:true},'',url);

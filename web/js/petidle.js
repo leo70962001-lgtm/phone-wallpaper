@@ -4,11 +4,11 @@ const clips=['idle1','idle2','fun2','sorrow1','meh2','joy2','fun1','beg','howl',
 // Last column controls the pacing of a sequence, not the odds of a clip.
 const night  =[40,4,6,46,30,0,0,0,0,3,0,0,2,3,.03];
 const dawn   =[15,13,32,9,17,4,2,2,0,9,3,2,5,2,.46];
-const morning=[6,18,17,2,3,15,9,7,1,14,9,15,6,2,.94];
+const morning=[3,16,18,1,1,26,19,16,1,10,17,24,4,1,.98];
 const day    =[11,14,6,6,4,10,7,6,2,17,9,6,10,3,.65];
-const noon   =[27,7,7,29,17,3,1,1,0,8,2,1,4,4,.22];
-const evening=[6,14,6,3,3,18,12,14,2,13,15,16,6,2,1];
-const dusk   =[18,10,8,19,14,7,3,5,0,11,4,2,6,4,.36];
+const noon   =[38,6,7,49,24,1,0,0,0,6,1,0,3,3,.13];
+const evening=[3,10,4,1,1,29,20,24,2,12,24,27,5,1,1];
+const dusk   =[28,8,8,34,23,3,1,1,0,8,2,0,6,4,.21];
 const stages=[[0,night],[5,night],[6,dawn],[7.5,morning],[9,morning],[11,day],
               [13,noon],[14,noon],[16,day],[18,evening],[19.5,evening],
               [21,dusk],[23,night],[24,night]];
@@ -28,6 +28,7 @@ export function restSequence(now=new Date(),random=Math.random){
   if(random()<.45+.5*quiet) steps.push(random()<quiet?'doze':'listen');
   if(random()<quiet) steps.push('pant');
   if(random()<quiet*quiet) steps.push('pant');
+  if(quiet>.9) steps.push('pant','pant');
   return steps;
 }
 
@@ -59,4 +60,22 @@ export function chooseIdle(history,now=new Date(),random=Math.random,follow=fals
     if(pick<0) return clips[i];
   }
   return 'idle1';
+}
+
+// Columns: slow blink, listen, lick, yawn, sleep. Local time, including midnight.
+const catHours=[
+  [0,15,1,1,9,74],[4,15,1,1,9,74],[6,10,49,21,19,1],
+  [8,11,49,31,8,1],[11,28,25,32,10,5],[13,19,3,4,14,60],
+  [15,20,6,6,17,51],[18,13,51,31,4,1],[20,15,42,31,10,2],
+  [22,26,6,8,29,31],[23.5,15,1,1,9,74],[24,15,1,1,9,74]
+];
+export const catLabels={blink:'慢慢眨眼',look:'聽到聲音了',lick:'舔舔鼻子',yawn:'打個哈欠',sleep:'瞇一下'};
+export function catIdle(last,now=new Date(),random=Math.random){
+  const h=now.getHours()+now.getMinutes()/60+now.getSeconds()/3600;
+  const i=catHours.findIndex(row=>row[0]>h);
+  const a=catHours[i-1],b=catHours[i],t=(h-a[0])/(b[0]-a[0]);
+  const keys=Object.keys(catLabels);
+  const weights=keys.map((k,j)=>(a[j+1]*(1-t)+b[j+1]*t)*(k===last?0:1));
+  let pick=random()*weights.reduce((x,y)=>x+y,0);
+  return keys.find((k,j)=>(pick-=weights[j])<0) || 'blink';
 }

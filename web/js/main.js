@@ -14,6 +14,7 @@ import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js';
 import { CLOCK_STYLES, styleButtons, markStyle } from './glasspresets.js';
 import { createDogRoom } from './dogroom.js';
 import { setupFullscreen } from './fullscreen.js';
+import { setupPetPicker } from './petpicker.js';
 import { Home } from './home.js';
 import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js';
 
@@ -551,6 +552,7 @@ async function switchScene(idx, dir = 1) {
     requestAnimationFrame(() => { canvas.classList.remove('out'); canvas.style.setProperty('--dx', '0%'); });
     showName();
   }
+  if(SCENES[sceneIdx].id==='calico') pet.select(true);
   markPicker();
   switching = false;
 }
@@ -679,7 +681,7 @@ $('glassBtn').addEventListener('click', openGlass);
 const home = new Home({
   phone: $('phone'), renderer, scenes: SCENES, lunarText, mobile: matchMedia('(pointer: coarse)').matches,
   act: {
-    playDog: () => room.open(),
+    playDog: () => room.open(pet.cat),
     scene: (i) => { if (i !== sceneIdx) switchScene(i, i > sceneIdx ? 1 : -1); }, picker: () => openPicker(true), lockGlass: () => openGlass(), upload: (cam) => pickFile(cam),
     split: () => { setSplit(!split); markPicker(); return split; }, layers: () => LAYERS.length,
     recenter: () => { if (tracker.running) { tracker.recenter(); return '已經把現在的位置當成正中'; } startFace(); return MOBILE ? '看不到臉，改用手機的傾斜' : '沒有相機，改用滑鼠'; },
@@ -689,7 +691,8 @@ const home = new Home({
 // ---------------------------------------------------------------- 輸入：臉（自動開）／拖曳／滑鼠／陀螺儀 — 全部不顯示
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 const tracker = new FaceTracker($('cam'));
-const room = createDogRoom($('phone'), active => {
+const room = createDogRoom($('phone'), (active,cat) => {
+  if (active) pet.select(cat);
   if (!active) home.el.querySelector('[data-do="ring"]').focus({ preventScroll: true });
 }, () => {
   if (tracker.running) {
@@ -698,6 +701,16 @@ const room = createDogRoom($('phone'), active => {
   } else startFace();
 });
 setupFullscreen($('phone'),requestLayout);
+const pet=setupPetPicker(home,cat=>{
+  if(cat){
+    try{localStorage.setItem('wall.beforeCat',SCENES[sceneIdx].id);}catch{}
+    switchScene(SCENES.findIndex(s=>s.id==='calico'));
+  }else if(SCENES[sceneIdx].id==='calico'){
+    let last;
+    try{last=localStorage.getItem('wall.beforeCat');}catch{}
+    switchScene(Math.max(0,SCENES.findIndex(s=>s.id===last && s.id!=='calico')),-1);
+  }
+});
 let camState = 'unknown';
 async function startFace() {
   if (tracker.running || camState === 'starting') return;
@@ -977,9 +990,12 @@ const want = (location.hash.slice(1) || new URLSearchParams(location.search).get
 await buildScene(Math.max(0, SCENES.findIndex((c) => c.id === want)));
 markPicker();
 const startPage = new URLSearchParams(location.search).get('ui');
-if (startPage === 'home' || startPage === 'shiba') home.go(1, true);
+let savedPet;
+try{savedPet=localStorage.getItem('wall.pet');}catch{}
+pet.select(startPage==='calico' || (startPage!=='shiba' && (savedPet==='calico' || SCENES[sceneIdx].id==='calico')));
+if (['home','shiba','calico'].includes(startPage)) home.go(1, true);
 else { quickGlass.hidden = false; home.showTip(); }
-if (startPage === 'shiba') room.open();
+if (['shiba','calico'].includes(startPage)) room.open(pet.cat);
 addEventListener('resize', requestLayout);
 window.visualViewport?.addEventListener('resize', requestLayout);
 addEventListener('pageshow', requestLayout);

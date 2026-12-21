@@ -9,7 +9,7 @@ https://leo70962001-lgtm.github.io/phone-wallpaper/
 ## 三個畫面
 
 ### 鎖定畫面
-- **8 張桌布**：泳池小獵犬、窗邊的貓、夏日巷弄、河邊的夕陽、單車女孩、草地奔跑、海邊的黃昏、午後窗光。
+- **9 張桌布**：泳池小獵犬、暖光三花貓、窗邊的貓、夏日巷弄、河邊的夕陽、單車女孩、草地奔跑、海邊的黃昏、午後窗光。
   每張都有自己的深度、時鐘位置／字型／編排、玻璃顏色，主體會蓋住一部分數字（`web/js/scenes.js`、`web/scenes/<id>/scene.json`）。
 - 會動的地方：池水流動、雲照真實風速飄、浪花上沖再退回、窗簾／樹枝／樹影隨風擺、午後窗光依時間改變光的方向和顏色，時鐘的影子投在牆上。
 - **上傳自己的照片**（`web/js/custom.js`）：在手機上用 DeepLab＋MagicTouch 切主體、Depth Anything V2 判定 主體／近／中／遠，補洞後存在 IndexedDB。
@@ -19,7 +19,10 @@ https://leo70962001-lgtm.github.io/phone-wallpaper/
 - 玻璃 Dock、兩個城市的時鐘、天氣（Open-Meteo，只送城市經緯度）、步數（加速度計，開著頁面才算）、建議桌布卡片、資料夾。
 - 玻璃是 WebGL 自己畫的（模糊＋折射），沒有用 `backdrop-filter`。圖示都是自己畫的 SVG。
 
-### 柴犬互動頁（Dock 的圓環）
+### 柴犬與三花貓（Dock 的圓環）
+- 長按中央圓鈕約半秒，另一隻寵物出現在上方。往上推至顯示「放開切換」後鬆手，短按進入互動頁。往回移再鬆手可取消。鍵盤聚焦圓鈕後按 ↑ 也可切換。
+- 三花貓可慢眨眼、側看、舔鼻、打哈欠和打盹。點貓或玻璃圖示互動。從桌面切回柴犬時會恢復切換前的桌布。
+- 貓咪直接入口為 `?ui=calico#calico`，鎖屏為 `#calico`。
 - 透明 WebP 圖集＋直式影片的柴犬，點柴犬會隨機反應；畫面上每個玻璃圖示對應一個動作（摸摸、零食、玩球、哄睡、散步、揮手、長嚎…）。
 - 待機動作依裝置當地時間調整機率（深夜多睡、早晚活潑，`web/js/petidle.js`），趴下、打盹、起身會接在一起。
 - 玻璃圖示會用 Matter.js 掉落、彈跳；可以切換底色、暫停、隱藏圖示。
@@ -53,6 +56,7 @@ node tools/publish.js "訊息"    # 建置、commit、push，確認 Pages 用 ma
 手機要用前鏡頭必須是 HTTPS（發布後的 GitHub Pages 就可以）。測試掛勾在 `window.__wall`（`setEye`、`setTime`、`split` 等）。
 
 ## 素材與授權
-- 背景由 Gemini 生成；往外延伸和拆層用本機 FLUX.2 Klein，主體用 BiRefNet 去背，每層的起伏用 Depth Anything 3。
+- 三花貓採用使用者提供的照片，以 BiRefNet 分層、ComfyUI MiniMax H3 生成動作。
+- 其他背景由 Gemini 生成；往外延伸和拆層用本機 FLUX.2 Klein，主體用 BiRefNet 去背，每層的起伏用 Depth Anything 3。
 - 字型：Antonio、Nunito、Hanken Grotesk（SIL OFL）。
 - 函式庫：three.js（MIT）、Matter.js 0.20.0（MIT，`web/vendor/matter-LICENSE.txt`）、MediaPipe Tasks Vision（Apache-2.0）、transformers.js（Apache-2.0）。

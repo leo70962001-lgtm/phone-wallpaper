@@ -265,7 +265,7 @@ export class Home {
     }
     if (this.p > 0.5 && !this.seen) { this.seen = true; this.battery(); this.weather(0); this.weather(1); }
     if (this.p === 1 && !this.hidden && !document.hidden && now - this.cardT > 7000 && this.scenes.length > 2) this.setCard(this.card + 1);
-    this.dog.tick(dt, this.p > 0.4 && !this.hidden && !document.hidden, clamp(ex, -1, 1), clamp(ey, -1, 1));
+    this.dog.tick(dt, !this.dog.btn.classList.contains('calicoRing') && this.p > 0.4 && !this.hidden && !document.hidden, clamp(ex, -1, 1), clamp(ey, -1, 1));
     this.tickTime();
     return this.p;
   }

@@ -1,4 +1,4 @@
-import {chooseIdle,restSequence} from '../web/js/petidle.js';
+import {chooseIdle,restSequence,catIdle} from '../web/js/petidle.js';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 let seed=131;
@@ -16,7 +16,7 @@ for(let h=0;h<24;h++){
     if(['sorrow1','idle1','meh2'].includes(k)) quiet++;
     if(['lap','joy2','fun1','beg','cheeky','howl'].includes(k)) play++;
     const steps=restSequence(now,rand);
-    assert(steps[0]==='pant' && steps.length<=4);
+    assert(steps[0]==='pant' && steps.length<=6);
     steps.forEach(s=>seen.add(s));
     length+=steps.length;
   }
@@ -27,3 +27,22 @@ assert.equal(seen.size,17);
 assert(stats[2].play===0 && stats[2].rest>stats[13].rest);
 for(const h of [8,18]) assert(stats[h].play>stats[13].play && stats[h].quiet<stats[13].quiet);
 console.table(stats.filter(s=>[2,6,8,11,13,18,21].includes(s.h)));
+
+const cats=[];
+for(let h=0;h<24;h++){
+  let last=null,active=0,sleep=0;
+  for(let i=0;i<10000;i++){
+    const key=catIdle(last,new Date(2026,11,17,h,i%60,i%59),rand);
+    assert.notEqual(key,last);
+    if(key==='look'||key==='lick')active++;
+    if(key==='sleep')sleep++;
+    last=key;
+  }
+  cats.push({h,active:active/100,sleep:sleep/100});
+}
+for(const h of [6,18]){
+  assert(cats[h].active>cats[13].active+35);
+  assert(cats[h].active>cats[2].active+45);
+}
+assert(stats[8].play>stats[13].play+30 && stats[18].play>stats[13].play+35);
+console.table(cats.filter(s=>[2,6,8,11,13,18,21].includes(s.h)));

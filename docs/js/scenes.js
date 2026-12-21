@@ -19,6 +19,13 @@ export const SCENES = [
     geo: 'assets/layers.json', dir: 'assets', thumb: 'assets/thumb.webp', setup: poolSetup,
   },
   {
+    id: 'calico', title:'暖光三花貓', sub:'三花貓・暖光・午睡',
+    geo:'scenes/calico/scene.json', dir:'scenes/calico', thumb:'scenes/calico/thumb.webp',
+    layers:{room:{depth:.25},subject:{depth:-.035,front:true}},
+    clock:{rect:[.16,.154,.84,.396],rot:{x:-.06,y:-.18},near:.04,font:'ref',tint:0xffecd9,env:'studio'},
+    uiShadow:'rgba(69,36,12,.55)', bg:[0xdcc8b4,0x332a25],
+  },
+  {
     // 窗邊的貓：窗框＝螢幕玻璃；時鐘浮在窗外（窗框、貓、窗簾在它前面，街景、雲在後面）
     id: 'cat', title: '窗邊的貓', sub: '午後・窗台・小鎮屋頂',
     geo: 'scenes/cat/scene.json', dir: 'scenes/cat', thumb: 'scenes/cat/thumb.webp',
