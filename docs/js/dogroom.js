@@ -1,9 +1,9 @@
-import { chooseIdle, restSequence, roomCatIdle, catLabels } from './petidle.js?v=mxxntusj';
-import { createDust } from './petdust.js?v=mxxntusj';
-import { createPetLens } from './petlens.js?v=mxxntusj';
-import { setupGlass } from './petglass.js?v=mxxntusj';
-import { apps, dock, setAppTime } from './peticons.js?v=mxxntusj';
-import { iconMotion } from './petmotion.js?v=mxxntusj';
+import { chooseIdle, restSequence, roomCatIdle, catLabels } from './petidle.js?v=mxxvwqop';
+import { createDust } from './petdust.js?v=mxxvwqop';
+import { createPetLens } from './petlens.js?v=mxxvwqop';
+import { setupGlass } from './petglass.js?v=mxxvwqop';
+import { apps, dock, setAppTime } from './peticons.js?v=mxxvwqop';
+import { iconMotion } from './petmotion.js?v=mxxvwqop';
 // 直式原片只在進入互動頁時載入。桌面的透明圖集保留原本的播放位置。
 const choices = {
   curious: '歪頭聽你說', cheeky: '吐舌頭',
@@ -158,8 +158,8 @@ export function createDogRoom(phone, onChange, toggleFace) {
         frame.data[i+3] = a < 8 ? 0 : a >= 238 ? 255 : a;
       }
       const t=metadata?.mediaTime ?? video.currentTime;
-      if(cat && current==='sleep' && !automaticClip && !queuedCat && t>=5.8 && t<6.15) video.pause();
-      if(cat && queuedCat && current==='sleep' && t<6.15)tryWakeCat();
+      if(cat && effect && effect.playState==='paused')effect.currentTime=t*1000;
+      if(cat && queuedCat && current==='sleep' && automaticClip && t<6.15)tryWakeCat();
       if(cat && ['anger1','anger2','hype1'].includes(action) && t>=.72 && !reduced.matches && video.playbackRate===1)
         video.playbackRate=.48;
       if(current==='dash' && t>=38/28 && video.playbackRate!==1) video.playbackRate=1;
@@ -199,7 +199,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
     }
     frameId = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(render) : requestAnimationFrame(render);
   }
-  let cat=false, queuedCat=null, wakeAttempted=false;
+  let cat=false, queuedCat=null, wakeAttempted=false, napPhase=null;
   function tryWakeCat(){
     // Without byte ranges, repeated seeks can restart the movie every frame.
     // Let playback finish normally if the wake-up point isn't seekable.
@@ -213,12 +213,13 @@ export function createDogRoom(phone, onChange, toggleFace) {
       }
     }
   }
-  const catMap={fun2:'stretch',fun1:'paw',beg:'meow',anger2:'meow',walk:'lap',moon:'sleep',
-    joy2:'blink',anger1:'paw',love:'blink',sorrow2:'alert',hype1:'paw',idle2:'groom',
+  const standingCat=new Set(['alert','sniff','listen','reach']);
+  const catMap={fun2:'stretch',fun1:'reach',beg:'listen',anger2:'meow',walk:'lap',moon:'sleep',
+    joy2:'sniff',anger1:'paw',love:'blink',sorrow2:'alert',hype1:'paw',idle2:'groom',
     dash:'dash',ball:'paw',howl:'meow',sorrow1:'sleep',snack:'lick',meh2:'yawn',meh1:'look',
-    curious:'look',cheeky:'lick'};
-  const catTitles={ball:'撲球',snack:'吃零食',love:'摸摸，慢慢眨眼',moon:'哄睡',beg:'側耳聽 / 喵喵叫',
-    joy2:'舔鼻子 / 慢眨眼',anger2:'喵叫打亂圖示',anger1:'拍落圖示',hype1:'撲抓圖示'};
+    curious:'meow',cheeky:'lick'};
+  const catTitles={ball:'撲球',snack:'吃零食',love:'摸摸，慢慢眨眼',moon:'哄睡',beg:'喵喵叫 / 側耳聽',
+    joy2:'舔鼻子 / 低頭聞',anger2:'喵叫打亂圖示',anger1:'拍落圖示',hype1:'撲抓圖示'};
   const walk = panel.querySelector('[data-toy="walk"]');
   let historyKeys = [], effect, away = false;
   let current, taps, paused, sequence = 0;
@@ -228,14 +229,18 @@ export function createDogRoom(phone, onChange, toggleFace) {
     if(!auto && !paused && !video.ended && !video.error && current && !away){
       if(current==='sleep' && key==='sleep'){key='stretch';source=key;}
       queuedCat={key,source};
-      if(current==='sleep'){tryWakeCat();if(video.paused && !document.hidden)resume();}
+      if(current==='sleep'){
+        if(automaticClip)tryWakeCat();
+        else if(napPhase==='nap'){video.loop=false;video.playbackRate=1;}
+        if(video.paused && !document.hidden)resume();
+      }
       return;
     }
     queuedCat=null;
     // Every room clip starts and ends at rest except these standing clips.
     // Play the transition first, keeping the newest tap as its destination.
-    const up=current==='rise' || current==='alert';
-    if(current && !away && up!==(key==='alert') && !reduced.matches){
+    const up=current==='rise' || standingCat.has(current);
+    if(current && !away && up!==standingCat.has(key) && !reduced.matches){
       queuedCat={key,source,auto};
       key=up?'lie':'rise';
       source=key;
@@ -274,7 +279,8 @@ export function createDogRoom(phone, onChange, toggleFace) {
       movie.style.backgroundImage='url('+base+'calico/stand.png'+version+')';
       return;
     }
-    segment('calico/'+key,key==='sleep' && !auto?'點我起來':catTitles[source] || catLabels[key]);
+    napPhase=key==='sleep' && !auto?'settle':null;
+    segment('calico/'+(napPhase || key),key==='sleep' && !auto?'點我起來':catTitles[source] || catLabels[key]);
     video.playbackRate=key==='dash' && !reduced.matches?1.8:auto && key==='sleep' ? .85 : 1;
     if(!reduced.matches && (source==='ball' || source==='moon')) toss(source);
   }
@@ -423,6 +429,14 @@ export function createDogRoom(phone, onChange, toggleFace) {
   video.onended = () => {
     if (!panel.open || !video.ended) return;
     if(cat){
+      if(current==='sleep' && napPhase && napPhase!=='wake'){
+        effect?.cancel();
+        effect=null;
+        napPhase=queuedCat?'wake':'nap';
+        segment('calico/'+napPhase,queuedCat?'醒來囉':'點我起來',!queuedCat);
+        video.playbackRate=queuedCat ? 1.3 : .48;
+        return;
+      }
       const next=queuedCat;
       if(current==='walkout'){
         away=true;
@@ -488,7 +502,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
   pause.onclick = () => {
     pauseState(!paused);
     if (paused) { video.pause(); effect?.pause(); }
-    else { resume(); if (effect?.playState === 'paused') effect.play(); }
+    else { resume(); if (!cat && effect?.playState === 'paused') effect.play(); }
   };
   document.addEventListener('visibilitychange', () => {
     if (!panel.open) return;
@@ -529,14 +543,18 @@ export function createDogRoom(phone, onChange, toggleFace) {
     icon.classList.add('petEffect'); panel.appendChild(icon);
     const r = b.getBoundingClientRect(), p = panel.getBoundingClientRect();
     const box=movie.getBoundingClientRect();
-    const paw=[(box.left-p.left+box.width*.46)/p.width,(box.top-p.top+box.height*.65)/p.height];
-    const path = cat && toy==='ball' ? [[.38,paw[1]-.17],paw,[.26,paw[1]-.12],[.07,paw[1]+.1]] :
+    // Frame 15 of paw.mp4 at 21 fps, measured in the packed 448 x 960 frame.
+    const paw=[(box.left-p.left+box.width*208/448)/p.width,(box.top-p.top+box.height*590/960)/p.height];
+    const path = cat && toy==='ball' ? [[.34,paw[1]-.16],paw,[.23,paw[1]-.12],[-.09,paw[1]+.12]] :
       toy === 'ball' ? [[.65,.32],[.35,.7],[.2,.43],[.08,.67]] :
       [[.72,.43],[.8,.2]];
     const points = [[(r.left + r.width/2 - p.left)/p.width, (r.top + r.height/2 - p.top)/p.height], ...path];
-    effect = icon.animate(points.map(([x,y], i) => ({ left: x*100+'%', top: y*100+'%',
+    const hit=15/21/1.8;
+    const offsets=cat && toy==='ball'?[0,hit*.49,hit,.65,1]:[];
+    effect = icon.animate(points.map(([x,y], i) => ({ offset:offsets[i] ?? null, left: x*100+'%', top: y*100+'%',
       opacity: i === points.length-1 ? 0 : 1, transform: `translate(-50%,-50%) rotate(${toy === 'ball' ? 170*i : -14*i}deg)` })),
       { duration: toy === 'ball' ? 1800 : 1300, easing: cat && toy==='ball'?'linear':'ease-out' });
+    if(cat){effect.pause();effect.currentTime=0;}
     effect.onfinish = effect.oncancel = () => icon.remove();
   };
   const glass = setupGlass(panel, () => { taps = []; play('meh1'); });
@@ -624,7 +642,8 @@ export function createDogRoom(phone, onChange, toggleFace) {
     if (taps.length === 5) { taps = []; play('anger1'); return; }
     if(cat){
       if(current==='sleep'){catPlay('stretch');return;}
-      const options=['lick','blink','look','meow','paw','groom','stretch','yawn'].filter(k=>!historyKeys.slice(-3).includes(k));
+      const options=(standingCat.has(current)?['sniff','listen','reach','alert']:
+        ['lick','blink','look','meow','paw','groom','stretch','yawn']).filter(k=>!historyKeys.slice(-3).includes(k));
       catPlay(options[Math.floor(Math.random()*options.length)]);
       return;
     }

@@ -488,7 +488,8 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 #dock .dog .catFrame, #dock .dog.calicoRing :is(canvas:not(.catFrame),.dZ) { display:none; }
 #dock .dog.calicoRing.catReady .catFrame { display:block; opacity:1; }
 #dock .dog.calicoRing.catReady .dIn { background:none; }
-#dock .dog.calicoRing .dIn, .petChoice div { background:#f6e4d3 url(scenes/calico/portrait.webp) center / cover; }
+#dock .dog.calicoRing .dIn, .petChoice div { background:transparent url(assets/play/calico/ring-still.webp) center bottom / 100% auto no-repeat; }
+#dock .dog.calicoRing .dIn { background-size:119.048% 130.952%; background-position:50% 69.23%; }
 #dock .dog.picking { filter:brightness(1.08); }
 #dock .dog svg { opacity:.24; filter:none; }
 #dock .dog::after {

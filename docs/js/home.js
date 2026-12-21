@@ -2,11 +2,11 @@
 // 鎖定畫面往上滑 → 桌面；桌面往下滑（或點圓點左邊的鎖）→ 回鎖定畫面。兩頁後面都是同一張會動的 3D 桌布。
 // 版面照截圖量的（927×2000，單位 u = 畫面寬 / 927）；玻璃在 homeglass.js（WebGL），字和圖示是一般的 DOM。
 // 圖示全部自己畫（homeicons.js），每一個都真的有用；不放任何現成 App 的標誌。
-import { HomeGlass } from './homeglass.js?v=mxxntusj';
-import { ICONS, GLYPH, weatherGlyph } from './homeicons.js?v=mxxntusj';
-import { RingCat } from './ringcat.js?v=mxxntusj';
-import { RingDog } from './shiba.js?v=mxxntusj';
-import { HOME_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxxntusj';
+import { HomeGlass } from './homeglass.js?v=mxxvwqop';
+import { ICONS, GLYPH, weatherGlyph } from './homeicons.js?v=mxxvwqop';
+import { RingCat } from './ringcat.js?v=mxxvwqop';
+import { RingDog } from './shiba.js?v=mxxvwqop';
+import { HOME_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxxvwqop';
 
 // 兩個時鐘可以選的城市：[名稱, 時區, 緯度, 經度]
 const CITIES = [

@@ -27,7 +27,8 @@ def place(im):
 if __name__=='__main__':
     Image.fromarray(place(anchor)).save(out/'stand.png')
     for name in sys.argv[1:]:
-        folder=root/('blink' if name=='sleep' else name)
+        sleep=name in ('sleep','settle','nap','wake')
+        folder=root/('blink' if sleep else name)
         assert (folder/'done.json').exists()
         files=sorted(folder.glob('*.png'))
         frames=[]
@@ -41,10 +42,14 @@ if __name__=='__main__':
                 mix=np.clip((np.arange(384)[:,None,None]-300)/42,0,1)
                 im=np.uint8(im*(1-mix)+anchor*mix)
             frames.append(im)
-        if name=='sleep':
+        if sleep:
             j=24
             breath=frames[j:j+10]+frames[j+8:j:-1]
-            frames=frames[:j]+breath*6+frames[j:]
+            # The loop returns to frame j without reopening the eyes.
+            if name=='settle': frames=frames[:j+1]
+            elif name=='nap': frames=breath
+            elif name=='wake': frames=frames[j:]
+            else: frames=frames[:j]+breath*6+frames[j:]
         writer=ff.write_frames(str(out/(name+'.mp4')),(896,960),fps=21,codec='libx264',quality=None,output_params=['-crf','17','-preset','fast','-movflags','+faststart','-threads','3'])
         writer.send(None)
         for im in frames:

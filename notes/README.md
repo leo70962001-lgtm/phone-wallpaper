@@ -416,3 +416,9 @@
 - 第 10 案的 gen.py、prompt-idle1、prompt-fun2 和 shiba-moods-mid 圖提供固定鏡位及動作接點參考。用原照經 BiRefNet 去背後做 ComfyUI H3 首尾影格。第一次起身截頭，改寬構圖，兩個耳尖分別補邊。圖示換前後層只在透明幀，球落點依前掌換算。桌面用 136 格 WebP 和共用 WebGL 折射，按壓、上推及放開使用同一組彈簧參數。
 - 參考 [Cats Protection](https://www.cats.org.uk/help-and-advice/cat-behaviour/cats-and-play) 追逐與拍玩具、[Blue Cross](https://www.bluecross.org.uk/advice/cat/how-to-make-a-cat-wand) 移動玩具、[FCI](https://fci.be/Nomenclature/Standards/257g05-en.pdf) 及 [家貓肩高](https://www.adoptapet.com/cat-breeds/domestic-shorthair)。尺寸與時段為演出調整。早晚較常撲抓與繞行，中午和深夜多休息。撞玻璃只由手動觸發。
 - 重建時依序執行 tools/render_calico.py、tools/pack_calico.py blink look lick yawn sleep、tools/pack_cat_actions.py standup alert paw stretch groom meow walk、tools/build_cat_ring.py。測試 node tools/check_idle.mjs 和 node tools/check_calico.cjs docs --actions。測試桌面瀏覽器模擬觸控，實機相機及原生全螢幕待驗。
+
+## 三花貓完整尾巴與四腳（2026-12-22 續作）
+- 舊版 8e23e91 的圓鈕以臉部取景，原照尾巴在框外。改用 work/pet/calico/calico-standing-v1.jpg 的完整站姿（背部花紋比趴姿細）先由 BiRefNet 去背，再以本機 ComfyUI MiniMax H3 算擺尾、嗅聞、側耳、舉掌及起身銜接。原趴姿保留，站姿共用一個腳底高度，為容納尾尖及前掌，互動頁站高約柴犬的 61%。第 10 案的圖集遮罩、預乘透明度及分層延用，桌面圓鈕與長按預覽只用全身動作。
+- 原始側聽第 18–25 格尾巴出右界。保留頭部轉向，在臀部固定處接同片前 17 格的完整尾巴弧線。尾尖捲回時穿過尾根同一欄，需檢查下方連續區間。嗅聞、抬掌取最左端，擺尾取最右端，全部 173 格共用固定取景。88 格 WebP 經解碼後檢查 4 個極限視差方向，適用 160×176 格與 42% 內圈半徑。
+- [Cats Protection](https://www.cats.org.uk/help-and-advice/cat-behaviour/cats-and-play) 的追蹤及拍打、[MDN 影片影格時間](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback) 與 [動畫時間](https://developer.mozilla.org/en-US/docs/Web/API/Animation/currentTime) 用於將撲球對準 paw 第 15 格。手動睡眠分成閉眼、閉眼循環和睜眼，點擊後完成這一輪才甦醒。
+- 依上輪流程追加 tools/pack_calico.py settle nap wake，再執行 tools/pack_cat_actions.py tail getup sniff listen reach 覆蓋舊站姿，最後 tools/build_cat_ring.py、tools/check_calico_frames.py、node tools/check_idle.mjs、node tools/build_site.js、node tools/check_calico.cjs docs --actions。手機相機、原生全螢幕仍需實機。

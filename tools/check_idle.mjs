@@ -75,5 +75,5 @@ for(let h=0;h<24;h++){
   if([6,18].includes(h))assert(trips>0);
   if([2,13,23].includes(h))assert.equal(trips,0);
 }
-assert.equal(repertoire.size,11);
+assert.equal(repertoire.size,14);
 for(const k of repertoire)assert(existsSync(new URL('../web/assets/play/calico/'+k+'.mp4',import.meta.url)),k);

@@ -97,6 +97,41 @@ def charge(back):
 def sample(frames,n):
     return [frames[round(k)] for k in np.linspace(0,len(frames)-1,n)]
 
+def fullbody(im,t=1):
+    # Frame the union of the sniffing nose and raised tail, including gaze
+    # travel. During get-up, register the first pose to the reclining plate.
+    a=smooth(t)
+    side=round(374-42*a)
+    x=round(-10+20*a)
+    y=round(432+38*a)
+    dst=blank.copy()
+    tile=cv2.resize(im,(side,side),interpolation=cv2.INTER_AREA)
+    start=max(0,x)
+    dst[y:y+side,start:x+side]=tile[:,start-x:]
+    return dst
+
+def standing(name):
+    master=Image.open(root/'full-master.png').resize((384,384),Image.Resampling.LANCZOS)
+    up=fullbody(np.asarray(master))
+    raw=list(source(name))
+    if name=='listen':
+        # The tip leaves the source at frames 18..25. Keep the real head
+        # turn and play the intact tail arc back over the stationary rump.
+        y,x=np.mgrid[:384,:384]
+        weight=(smooth((x-273)/24)*smooth((220-y)/28))[:,:,None]
+        for i in range(18,len(raw)):
+            j=round(17*smooth((38-i)/21))
+            raw[i]=np.uint8(raw[i]*(1-weight)+raw[j]*weight)
+    frames=[fullbody(im,(i-5)/37 if name=='getup' else 1) for i,im in enumerate(raw)]
+    frames[0]=still if name=='getup' else up
+    frames[-1]=up
+    if name=='getup':
+        encode('rise',frames)
+        encode('lie',reversed(frames))
+    else:
+        if name=='tail': Image.fromarray(up).save(out/'upright.png')
+        encode('alert' if name=='tail' else name,frames)
+
 for name in sys.argv[1:]:
     if name=='walk':
         leave=clip('wideout',True)
@@ -108,6 +143,8 @@ for name in sys.argv[1:]:
         encode('dash',charge(back),28)
     elif name=='dash':
         encode('dash',charge(clip('widein',True)),28)
+    elif name in ('tail','sniff','listen','reach','getup'):
+        standing(name)
     elif name=='standup':
         rise=clip('standup',True)
         encode('rise',rise)

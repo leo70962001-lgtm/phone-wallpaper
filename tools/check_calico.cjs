@@ -58,6 +58,18 @@ server.listen(0,'127.0.0.1',async()=>{
   const image=await catIcon.evaluate(c=>c.toDataURL());
   await page.waitForFunction(data=>document.querySelector('.dIn .catFrame').toDataURL()!==data,image);
   await shot('home');
+  const contour=await catIcon.evaluate(c=>{
+    const data=c.getContext('2d').getImageData(0,0,160,176).data;
+    let max=0,count=0;
+    for(let i=3;i<data.length;i+=4)if(data[i]>80){
+      const j=(i-3)/4;
+      max=Math.max(max,Math.hypot(Math.abs(j%160-79.5)+4.16,Math.abs(Math.floor(j/160)-95.5)+3.52));
+      count++;
+    }
+    return {max,count};
+  });
+  assert(contour.max<67.2 && contour.count>1000,JSON.stringify(contour));
+  console.log('ring',contour);
   if(process.argv.includes('--ring')){assert.deepEqual(errors,[]);return;}
   await ring.tap();
   await page.waitForURL(/ui=calico/);
@@ -72,7 +84,7 @@ server.listen(0,'127.0.0.1',async()=>{
   assert.equal(await page.locator('.petActions button').count(),19);
   assert(!await page.locator('.petActions button[title=undefined]').count());
   if(process.argv.includes('--actions')){
-    for(const [clip,control] of [['stretch','fun2'],['groom','idle2'],['meow','howl'],['alert','sorrow2'],['dash','dash']]){
+    for(const [clip,control] of [['stretch','fun2'],['groom','idle2'],['meow','howl'],['alert','sorrow2'],['reach','fun1'],['meow','beg'],['listen','beg'],['lick','joy2'],['sniff','joy2'],['dash','dash']]){
       await tapIcon('[data-clip='+control+']');
       await waitClip(clip,clip==='dash'?1.55:.82);
       if(clip==='dash')await page.waitForFunction(()=>[...document.querySelectorAll('.petActions button')].some(b=>b.style.transform.includes('rotate(')));
@@ -102,7 +114,12 @@ server.listen(0,'127.0.0.1',async()=>{
       await page.waitForFunction(k=>document.querySelector('[data-clip='+k+']').getAttribute('aria-pressed')==='true',source);
       await waitClip(key,1.02);
       await shot('icons-'+source);
-      await waitClip(key,1.78);
+      // A busy software renderer can skip the last 77 ms of the clip.
+      // Check the next state rather than relying on a final-frame callback.
+      await page.waitForFunction(k=>{
+        const b=document.querySelector('[data-clip='+k+']');
+        return b.getAttribute('aria-pressed')==='false' && !b.style.transform;
+      },source);
     }
     console.log('cat icon actions passed');
   }
@@ -110,12 +127,31 @@ server.listen(0,'127.0.0.1',async()=>{
   await page.locator('.petPause.stopped').waitFor();
   await tapIcon('[data-toy=love]');
   await page.waitForFunction(()=>document.querySelector('#dogRoom video').src.includes('blink.mp4') && document.querySelector('#dogRoom video').currentTime>.2);
-  for(const [key,control] of [['paw','[data-toy=ball]'],['lick','[data-toy=snack]'],['yawn','[data-clip=meh2]'],['sleep','[data-toy=moon]']]){
+  for(const [key,control] of [['paw','[data-toy=ball]'],['lick','[data-toy=snack]'],['yawn','[data-clip=meh2]'],['settle','[data-toy=moon]']]){
     await tapIcon(control);
     await page.waitForFunction(k=>{const v=document.querySelector('#dogRoom video');return v.src.includes('/calico/'+k+'.mp4') && v.currentTime>.25 && v.readyState>=2;},key);
     console.log('played',key);
-    if(key!=='sleep')await shot('play-'+key);
+    if(key==='paw'){
+      await waitClip('paw',.57);
+      await page.locator('.petPause').tap();
+      const read=()=>page.evaluate(()=>[document.querySelector('#dogRoom video').currentTime,
+        document.querySelector('.petEffect').getAnimations()[0].currentTime/1000]);
+      const a=await read();
+      await page.waitForTimeout(350);
+      const b=await read();
+      assert(Math.abs(b[1]-b[0])<.16 && Math.abs(a[1]-b[1])<.09,JSON.stringify([a,b]));
+      await shot('paw-sync');
+      await page.locator('.petPause').tap();
+    }
+    await shot('play-'+key);
   }
+  await waitClip('nap');
+  await page.waitForTimeout(2300);
+  assert(await page.locator('#dogRoom video').evaluate(v=>v.loop && !v.paused && v.src.includes('/nap.mp4')));
+  await page.locator('.playField').evaluate(el=>el.click());
+  await waitClip('wake');
+  await waitClip('stretch');
+  console.log('continuous nap and tap-to-wake passed');
   await page.keyboard.press('ArrowRight');await page.waitForTimeout(500);await shot('plain');
   await page.keyboard.press('ArrowLeft');
   await page.locator('.petBack').tap();
@@ -141,7 +177,7 @@ server.listen(0,'127.0.0.1',async()=>{
   await tapIcon('[data-toy=moon]');
   await page.waitForFunction(()=>{
     const v=document.querySelector('#dogRoom video');
-    return v.src.includes('/sleep.mp4') && v.currentTime>.2 && !v.paused;
+    return v.src.includes('/settle.mp4') && v.currentTime>.2 && !v.paused;
   });
   await tapIcon('[data-clip=meh1]');
   await page.locator('.turn').tap();
