@@ -86,11 +86,21 @@ server.listen(0,'127.0.0.1',async()=>{
   await page.goto(base+'?ui=calico#calico');
   await page.locator('#dogRoom.isCat[open]').waitFor();
   await page.waitForFunction(()=>document.querySelector('#dogRoom video').currentTime>.1);
-  await page.locator('.playField').evaluate(b=>b.click());
+  // Exercise queued input during sleep on this server without Range support.
+  await page.locator('.petPause').tap();
+  await page.locator('.petPause.stopped').waitFor();
+  await tapIcon('[data-toy=moon]');
+  await page.waitForFunction(()=>{
+    const v=document.querySelector('#dogRoom video');
+    return v.src.includes('/sleep.mp4') && v.currentTime>.2 && !v.paused;
+  });
   await tapIcon('[data-clip=meh1]');
   await page.locator('.turn').tap();
   await page.locator('.petGlass').waitFor({state:'hidden'});
-  await page.waitForFunction(()=>document.querySelector('#dogRoom video').src.includes('/look.mp4'));
+  await page.waitForFunction(()=>{
+    const v=document.querySelector('#dogRoom video');
+    return v.src.includes('/look.mp4') && v.currentTime>.1 && !v.paused;
+  });
   await page.locator('.petBack').tap();
   await page.locator('#dogRoom').waitFor({state:'hidden'});
   await ring.focus();

@@ -158,7 +158,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
         frame.data[i+3] = a < 8 ? 0 : a >= 238 ? 255 : a;
       }
       const t=metadata?.mediaTime ?? video.currentTime;
-      if(cat && queuedCat && current==='sleep' && t<6.15)video.currentTime=6.2;
+      if(cat && queuedCat && current==='sleep' && t<6.15)tryWakeCat();
       if(current==='dash' && t>=38/28 && video.playbackRate!==1) video.playbackRate=1;
       const lap=current==='lap';
       const beat=Math.floor(t/2.5);
@@ -180,7 +180,20 @@ export function createDogRoom(phone, onChange, toggleFace) {
     }
     frameId = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(render) : requestAnimationFrame(render);
   }
-  let cat=false, queuedCat=null;
+  let cat=false, queuedCat=null, wakeAttempted=false;
+  function tryWakeCat(){
+    // Without byte ranges, repeated seeks can restart the movie every frame.
+    // Let playback finish normally if the wake-up point isn't seekable.
+    if(wakeAttempted || video.seeking || video.readyState<2 || video.currentTime>=6.2) return;
+    const ranges=video.seekable;
+    for(let i=0;i<ranges.length;i++){
+      if(ranges.start(i)<=6.2 && ranges.end(i)>=6.2){
+        wakeAttempted=true;
+        video.currentTime=6.2;
+        break;
+      }
+    }
+  }
   const catMap={fun2:'yawn',fun1:'look',beg:'blink',anger2:'look',walk:'look',moon:'sleep',
     joy2:'blink',anger1:'yawn',love:'blink',sorrow2:'sleep',hype1:'look',idle2:'lick',
     dash:'look',ball:'look',howl:'yawn',sorrow1:'sleep',snack:'lick',meh2:'yawn',meh1:'look'};
@@ -192,12 +205,13 @@ export function createDogRoom(phone, onChange, toggleFace) {
   function catPlay(key,auto=false){
     if(!auto && !paused && !video.ended && !video.error && current){
       queuedCat=key;
-      if(current==='sleep' && video.currentTime<6.2 && video.readyState>=2) video.currentTime=6.2;
+      if(current==='sleep') tryWakeCat();
       return;
     }
     current=key;
     automaticClip=auto;
     action='calico';
+    wakeAttempted=false;
     queuedCat=null;
     field.setAttribute('aria-label','摸摸三花貓，隨機互動');
     if(reduced.matches && auto){
