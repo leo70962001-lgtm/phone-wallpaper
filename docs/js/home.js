@@ -2,11 +2,11 @@
 // 鎖定畫面往上滑 → 桌面；桌面往下滑（或點圓點左邊的鎖）→ 回鎖定畫面。兩頁後面都是同一張會動的 3D 桌布。
 // 版面照截圖量的（927×2000，單位 u = 畫面寬 / 927）；玻璃在 homeglass.js（WebGL），字和圖示是一般的 DOM。
 // 圖示全部自己畫（homeicons.js），每一個都真的有用；不放任何現成 App 的標誌。
-import { HomeGlass } from './homeglass.js?v=mxxvwqop';
-import { ICONS, GLYPH, weatherGlyph } from './homeicons.js?v=mxxvwqop';
-import { RingCat } from './ringcat.js?v=mxxvwqop';
-import { RingDog } from './shiba.js?v=mxxvwqop';
-import { HOME_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxxvwqop';
+import { HomeGlass } from './homeglass.js?v=mxxz7951';
+import { ICONS, GLYPH, weatherGlyph } from './homeicons.js?v=mxxz7951';
+import { RingCat } from './ringcat.js?v=mxxz7951';
+import { RingDog } from './shiba.js?v=mxxz7951';
+import { HOME_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxxz7951';
 
 // 兩個時鐘可以選的城市：[名稱, 時區, 緯度, 經度]
 const CITIES = [
@@ -282,19 +282,19 @@ export class Home {
           g.drawImage(source,0,-16,160,176);
           preview.parentElement.classList.add('live');
         }
+        // One spring drives the DOM layers and the refracting contour underneath.
+        const goal=this.cat.still.matches?0:this.pressure;
+        for(let t=Math.min(.08,dt);t>0;t-=.008){
+          const h=Math.min(t,.008);
+          this.speed+=(450*(goal-this.pull)-26*this.speed)*h;
+          this.pull+=this.speed*h;
+        }
+        const p=this.pull, x=1-p*.08, y=1+p*.16, up=Math.max(0,p)*12;
+        ring.style.transform='translateY('+(-up/1.86)+'%) scale('+x+','+y+')';
+        ring.style.setProperty('--glint',(clamp(ex,-1,1)*22+p*18).toFixed(1)+'deg');
+        const k=this.glass.k,dock=this.glass.panels.get('dock').r;
+        if(dock)this.glass.place('petLens',dock.cx+(.75-92*x)*k,dock.cy+(.25-up-92*y)*k,184*x*k,184*y*k,92*Math.min(x,y));
       }
-      // One spring drives the DOM layers and the refracting contour underneath.
-      const goal=this.cat.still.matches?0:this.pressure;
-      for(let t=Math.min(.08,dt);t>0;t-=.008){
-        const h=Math.min(t,.008);
-        this.speed+=(450*(goal-this.pull)-26*this.speed)*h;
-        this.pull+=this.speed*h;
-      }
-      const p=this.pull, x=1-p*.08, y=1+p*.16, up=Math.max(0,p)*12;
-      ring.style.transform='translateY('+(-up/1.86)+'%) scale('+x+','+y+')';
-      ring.style.setProperty('--glint',(clamp(ex,-1,1)*22+p*18).toFixed(1)+'deg');
-      const k=this.glass.k,dock=this.glass.panels.get('dock').r;
-      if(dock)this.glass.place('petLens',dock.cx+(.75-92*x)*k,dock.cy+(.25-up-92*y)*k,184*x*k,184*y*k,92*Math.min(x,y));
     }
     this.tickTime();
     return this.p;

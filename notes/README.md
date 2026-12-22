@@ -422,3 +422,12 @@
 - 原始側聽第 18–25 格尾巴出右界。保留頭部轉向，在臀部固定處接同片前 17 格的完整尾巴弧線。尾尖捲回時穿過尾根同一欄，需檢查下方連續區間。嗅聞、抬掌取最左端，擺尾取最右端，全部 173 格共用固定取景。88 格 WebP 經解碼後檢查 4 個極限視差方向，適用 160×176 格與 42% 內圈半徑。
 - [Cats Protection](https://www.cats.org.uk/help-and-advice/cat-behaviour/cats-and-play) 的追蹤及拍打、[MDN 影片影格時間](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback) 與 [動畫時間](https://developer.mozilla.org/en-US/docs/Web/API/Animation/currentTime) 用於將撲球對準 paw 第 15 格。手動睡眠分成閉眼、閉眼循環和睜眼，點擊後完成這一輪才甦醒。
 - 依上輪流程追加 tools/pack_calico.py settle nap wake，再執行 tools/pack_cat_actions.py tail getup sniff listen reach 覆蓋舊站姿，最後 tools/build_cat_ring.py、tools/check_calico_frames.py、node tools/check_idle.mjs、node tools/build_site.js、node tools/check_calico.cjs docs --actions。手機相機、原生全螢幕仍需實機。
+
+## 2026-12-22　獨立選寵、透明圖集與夜間長睡（mxxz7951）
+
+- 後續新圖依作者要求先去背，用原圖建立待機動作，確認光源方向、色溫、曝光、花紋、腳掌和尾巴，再將同一待機格作為 ComfyUI 動作首尾基準。先並排檢查亮暗背景及動作接點，避免跳光。這次重用原始 H3 素材，沒有另生成新角色。
+- 參考 [X 設計討論](https://x.com/i/trending/1932199104316141763)、[Apple 互動玻璃](https://developer.apple.com/documentation/TechnologyOverviews/adopting-liquid-glass)及 [MDN pointercancel](https://developer.mozilla.org/en-US/docs/Web/API/Element/pointercancel_event)。原本常開的鏡片只在長按 420ms 後啟動，取消即釋放。切換只寫 wall.pet。舊 #calico 連結依目前桌布、上次非三花桌布、泳池的順序還原。移除暖光三花貓桌布及發佈檔，保留窗邊的貓與本機來源。
+- 圓鈕改用 tools/build_pet_rings.py 重建，取代舊 build_cat_ring.py 對影片再解碼。直接讀取最初去背影格，限制亮度補償，依[預乘透明度](https://ciechanow.ski/alpha-compositing/)縮圖、只畫單層。715 格柴犬與 88 格貓在 WebP 解碼後四邊 alpha 最大值為零。狗的頭可以探出環頂。
+- [貓的晨昏活動](https://www.cats.org.uk/help-and-advice/caring-for-your-cat/home-and-environment/cats-at-night)、[狗的肢體姿勢](https://www.dogstrust.org.uk/dog-advice/understanding-your-dog/body-language)與[犬隻夜間休息研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC10177158/)用於選方向。時間和機率是體驗設計值。晨間貓低頭聞、側耳、伸爪，狗伸展、揮手、踏步。傍晚貓側耳後伸爪拍打，狗回望再舉掌。互動頁 23 時自動睡 35–60 秒，0 至 4 時每輪 65–110 秒加上末段呼吸，手動叫醒可中斷。狗取 doze 第 42 至 45 格閉眼片段並銜接醒來，避免用睜眼喘息代替睡眠。
+- 驗證用 node tools/check_idle.mjs、node tools/check_calico.cjs docs、同指令另加 --night 以及 --night --duration。檢查一般按下、長按、放棄、上推、桌布保持、舊連結、切回、重新整理、睡覺與喚醒。錄影及相機實機效果不在這次模擬範圍。
+- Chrome 手機尺寸測試通過。00:02 自動睡眠一輪至醒來片段實測三花 108.708 秒、柴犬 96.325 秒。另測中途喚醒兩者皆通過。

@@ -233,11 +233,19 @@ def build(key):
         if key=='idle1' and i==0: Image.fromarray(rgba).save(OUT/'stand.png')
         frame=np.hstack([color,cv2.cvtColor(a,cv2.COLOR_GRAY2RGB)])
         writer.send(frame)
-        if key in POSES: packed.append(frame)
+        if key in POSES or key=='doze': packed.append(frame)
     writer.close()
     if not walk and margin<10: raise ValueError((key,margin))
     temp.replace(OUT/f'{key}.mp4')
     if key in POSES: build_pose(key,packed)
+    if key=='doze':
+        # Keep the closed-eyed interval only. Both adjacent shots share pose 42.
+        for name,ids,fps in [('settle',range(43),16),('nap',[42,43,44,45,44,43],6),('wake',range(42,len(packed)),16)]:
+            writer=ff.write_frames(str(OUT/(name+'.mp4')),(W*2,H),fps=fps,codec='libx264',quality=None,
+                output_params=['-crf','15','-threads','2','-movflags','+faststart'])
+            writer.send(None)
+            for j in ids:writer.send(packed[j])
+            writer.close()
     print(key,len(frames),'margin',margin,'scale',round(scale*w/W,3),flush=True)
 
 def build_lap():

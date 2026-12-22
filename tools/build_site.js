@@ -9,7 +9,7 @@ const WEB = path.join(ROOT, 'web');
 const OUT = path.join(ROOT, 'docs');
 
 fs.rmSync(OUT, { recursive: true, force: true });
-fs.cpSync(WEB, OUT, { recursive: true, filter: (src) => !/[\\/]_/.test(path.relative(WEB, src)) });
+fs.cpSync(WEB, OUT, { recursive: true, filter: (src) => src !== path.join(WEB, 'scenes', 'calico') && !/[\\/]_/.test(path.relative(WEB, src)) });
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 // 版本戳：GitHub Pages 會快取 JS 10 分鐘 → 新的 HTML 配到舊的 JS 會壞。所有本地 import 跟 main.js 都加 ?v=版本
 const VER = Date.now().toString(36);

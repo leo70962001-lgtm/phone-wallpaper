@@ -1,5 +1,5 @@
 // The centre button owns this gesture. Ordinary clicks still bubble to Home.
-export function setupPetPicker(home,change){
+export function setupPetPicker(home){
   const ring=home.el.querySelector('[data-do="ring"]');
   const bubble=document.createElement('div');
   bubble.className='petChoice';
@@ -18,13 +18,15 @@ export function setupPetPicker(home,change){
   }
   function swap(){
     select(!cat);
-    change(cat);
     home.toast(cat?'三花貓來了，點圓鈕陪牠玩':'柴犬回來了，點圓鈕陪牠玩');
   }
   function cancel(){
     clearTimeout(press?.timer);
     press=null;
-    home.pressure=0;
+    home.pressure=home.pull=home.speed=0;
+    home.glass.panels.get('petLens').r=null;
+    ring.style.removeProperty('transform');
+    ring.style.removeProperty('--glint');
     bubble.firstChild.classList.remove('live');
     bubble.hidden=true;
     ring.classList.remove('picking');
@@ -43,7 +45,6 @@ export function setupPetPicker(home,change){
     blocked=false;
     ring.setPointerCapture(e.pointerId);
     const r=ring.getBoundingClientRect(),h=home.el.getBoundingClientRect();
-    home.pressure=-.65;
     press={id:e.pointerId,x:e.clientX,y:e.clientY,size:r.width};
     press.timer=setTimeout(()=>{
       blocked=true;

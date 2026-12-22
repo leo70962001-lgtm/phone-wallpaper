@@ -1,6 +1,28 @@
-import {chooseIdle,restSequence,catIdle,roomCatIdle} from '../web/js/petidle.js';
+import {bedtime,nightRest,signature,chooseIdle,restSequence,catIdle,roomCatIdle} from '../web/js/petidle.js';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
+// Test both sides of midnight and the first automatic action after waking.
+for(const [hour,min,max] of [[22,0,0],[23,35,60],[0,65,110],[4,65,110],[5,0,0]]){
+  const now=new Date(2026,11,22,hour,0);
+  assert.equal(bedtime(now),min>0);
+  assert.equal(nightRest(now,()=>0),min);
+  assert.equal(nightRest(now,()=>1),max);
+  if(min){
+    assert.equal(roomCatIdle(['yawn'],now,()=>.99),'sleep');
+    assert.equal(chooseIdle(['meh2'],now,()=>.99),'sorrow1');
+  }
+}
+for(const [hour,pet,sequence] of [
+  [7,'dog',['fun2','fun1','joy2']], [18,'dog',['meh1','beg','joy2']],
+  [7,'cat',['sniff','listen','reach']], [18,'cat',['listen','reach','paw']],
+  [13,'cat',['groom','blink','yawn','sleep']]
+]){
+  const history=[];
+  for(const key of sequence){
+    assert.equal(signature(pet,history,new Date(2026,11,22,hour),()=>0),key);
+    history.push(key);
+  }
+}
 // Probe both ends of the random interval across every time transition.
 {
   let history=[], lastCat=null, follow=false;

@@ -1,9 +1,9 @@
-import { chooseIdle, restSequence, roomCatIdle, catLabels } from './petidle.js?v=mxxvwqop';
-import { createDust } from './petdust.js?v=mxxvwqop';
-import { createPetLens } from './petlens.js?v=mxxvwqop';
-import { setupGlass } from './petglass.js?v=mxxvwqop';
-import { apps, dock, setAppTime } from './peticons.js?v=mxxvwqop';
-import { iconMotion } from './petmotion.js?v=mxxvwqop';
+import { bedtime, nightRest, chooseIdle, restSequence, roomCatIdle, catLabels } from './petidle.js?v=mxxz7951';
+import { createDust } from './petdust.js?v=mxxz7951';
+import { createPetLens } from './petlens.js?v=mxxz7951';
+import { setupGlass } from './petglass.js?v=mxxz7951';
+import { apps, dock, setAppTime } from './peticons.js?v=mxxz7951';
+import { iconMotion } from './petmotion.js?v=mxxz7951';
 // 直式原片只在進入互動頁時載入。桌面的透明圖集保留原本的播放位置。
 const choices = {
   curious: '歪頭聽你說', cheeky: '吐舌頭',
@@ -136,7 +136,13 @@ export function createDogRoom(phone, onChange, toggleFace) {
   const out = movie.getContext('2d'), buffer = document.createElement('canvas');
   buffer.width = 896; buffer.height = 960;
   const ctx = buffer.getContext('2d', { willReadFrequently: true });
-  let frameId, lastFrame;
+  let frameId, lastFrame, sleepLeft=0, sleepTime=0;
+  // Let the final breath finish. Pauses and background time don't count.
+  function timedRest(seconds){
+    sleepLeft=seconds;
+    sleepTime=0;
+    video.loop=true;
+  }
   // 同一幀左邊是原色，右邊是透明度。只在解碼新幀時合成。
   function render(now, metadata) {
     if (!panel.open) return;
@@ -158,8 +164,14 @@ export function createDogRoom(phone, onChange, toggleFace) {
         frame.data[i+3] = a < 8 ? 0 : a >= 238 ? 255 : a;
       }
       const t=metadata?.mediaTime ?? video.currentTime;
+      if(sleepLeft>0 && video.loop && !video.seeking){
+        const delta=t-sleepTime+(t<sleepTime ? video.duration : 0);
+        sleepTime=t;
+        if(delta>0)sleepLeft-=delta/video.playbackRate;
+        if(sleepLeft<=0)video.loop=false;
+      }
       if(cat && effect && effect.playState==='paused')effect.currentTime=t*1000;
-      if(cat && queuedCat && current==='sleep' && automaticClip && t<6.15)tryWakeCat();
+      if(cat && !napPhase && queuedCat && current==='sleep' && automaticClip && t<6.15)tryWakeCat();
       if(cat && ['anger1','anger2','hype1'].includes(action) && t>=.72 && !reduced.matches && video.playbackRate===1)
         video.playbackRate=.48;
       if(current==='dash' && t>=38/28 && video.playbackRate!==1) video.playbackRate=1;
@@ -230,7 +242,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
       if(current==='sleep' && key==='sleep'){key='stretch';source=key;}
       queuedCat={key,source};
       if(current==='sleep'){
-        if(automaticClip)tryWakeCat();
+        if(!napPhase)tryWakeCat();
         else if(napPhase==='nap'){video.loop=false;video.playbackRate=1;}
         if(video.paused && !document.hidden)resume();
       }
@@ -279,7 +291,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
       movie.style.backgroundImage='url('+base+'calico/stand.png'+version+')';
       return;
     }
-    napPhase=key==='sleep' && !auto?'settle':null;
+    napPhase=key==='sleep' && (!auto || bedtime())?'settle':null;
     segment('calico/'+(napPhase || key),key==='sleep' && !auto?'點我起來':catTitles[source] || catLabels[key]);
     video.playbackRate=key==='dash' && !reduced.matches?1.8:auto && key==='sleep' ? .85 : 1;
     if(!reduced.matches && (source==='ball' || source==='moon')) toss(source);
@@ -298,6 +310,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
   }
   function segment(key,label,loop=false){
     sequence++;
+    sleepLeft=0;
     lastFrame=-1;
     status.textContent=label;
     video.loop=loop;
@@ -309,8 +322,12 @@ export function createDogRoom(phone, onChange, toggleFace) {
   function restStep(){
     const step=rest.step=rest.steps.shift();
     if(!step){rise();return;}
-    const labels={pant:'休息一下',doze:'打個哈欠',listen:'聽到聲音了'};
+    const labels={pant:'休息一下',doze:'打個哈欠',listen:'聽到聲音了',settle:'打個哈欠',nap:'晚安，休息一下',wake:'醒來囉'};
     segment(step,rest.manual?'點我起來':labels[step],rest.manual);
+    if(step==='nap'){
+      video.playbackRate=.55;
+      timedRest(rest.duration);
+    }
   }
   function rise(){
     rest.phase='up';
@@ -319,6 +336,13 @@ export function createDogRoom(phone, onChange, toggleFace) {
   function wake(next){
     rest.next=next;
     if(rest.phase!=='rest'){
+      if(paused){pauseState(false);resume();}
+      return;
+    }
+    if(rest.duration){
+      rest.steps=rest.step==='wake'?[]:['wake'];
+      video.loop=false;
+      video.playbackRate=1.25;
       if(paused){pauseState(false);resume();}
       return;
     }
@@ -432,9 +456,11 @@ export function createDogRoom(phone, onChange, toggleFace) {
       if(current==='sleep' && napPhase && napPhase!=='wake'){
         effect?.cancel();
         effect=null;
-        napPhase=queuedCat?'wake':'nap';
-        segment('calico/'+napPhase,queuedCat?'醒來囉':'點我起來',!queuedCat);
-        video.playbackRate=queuedCat ? 1.3 : .48;
+        const waking=!!queuedCat || (automaticClip && napPhase==='nap');
+        napPhase=waking?'wake':'nap';
+        segment('calico/'+napPhase,waking?'醒來囉':'點我起來',!waking);
+        video.playbackRate=waking ? 1.3 : .48;
+        if(!waking && automaticClip)timedRest(nightRest() || 8);
         return;
       }
       const next=queuedCat;
@@ -470,7 +496,8 @@ export function createDogRoom(phone, onChange, toggleFace) {
       if(rest.phase==='down'){
         if(rest.next){rise();return;}
         rest.phase='rest';
-        rest.steps=rest.manual?['pant']:restSequence();
+        rest.duration=rest.manual?0:nightRest();
+        rest.steps=rest.manual?['pant']:rest.duration?['settle','nap','wake']:restSequence();
         restStep();
         return;
       }
@@ -749,8 +776,9 @@ export function createDogRoom(phone, onChange, toggleFace) {
     out.clearRect(0, 0, 448, 960);
     movie.style.backgroundImage = `url("${base}${cat?"calico/upright":"stand"}.png${version}")`;
     panel.showModal(); onChange(true,cat);
-    if(cat)catPlay('alert',true);
-    else play(reduced.matches ? 'idle1' : chooseIdle(['lap']), null, true);
+    const night=bedtime();
+    if(cat)catPlay(night?'yawn':'alert',true);
+    else play(reduced.matches ? 'idle1' : night?'sorrow1':chooseIdle(['lap']), null, true);
     render();
     if (!reduced.matches && history.state?.dogRoom) {
       revealRoom(origin);

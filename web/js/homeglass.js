@@ -230,6 +230,7 @@ export class HomeGlass {
     const cx = this.w / 2, cy = this.h / 2, X = (x) => cx + (x - cx) * s, Y = (y) => cy + (y - cy) * s;
     for (const p of this.panels.values()) {
       if (!p.r) { p.m.visible = false; continue; }
+      p.m.visible = true;
       const pad = 34 * this.k * s;
       p.u.uRect.value.set(X(p.r.cx), Y(p.r.cy), p.r.w * s / 2 + pad, p.r.h * s / 2 + pad);
       p.u.uHalf.value.set(p.r.w / 2 / this.k, p.r.h / 2 / this.k); p.u.uR.value = p.r.radius;

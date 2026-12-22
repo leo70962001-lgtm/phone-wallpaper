@@ -552,7 +552,6 @@ async function switchScene(idx, dir = 1) {
     requestAnimationFrame(() => { canvas.classList.remove('out'); canvas.style.setProperty('--dx', '0%'); });
     showName();
   }
-  if(SCENES[sceneIdx].id==='calico') pet.select(true);
   markPicker();
   switching = false;
 }
@@ -701,16 +700,7 @@ const room = createDogRoom($('phone'), (active,cat) => {
   } else startFace();
 });
 setupFullscreen($('phone'),requestLayout);
-const pet=setupPetPicker(home,cat=>{
-  if(cat){
-    try{localStorage.setItem('wall.beforeCat',SCENES[sceneIdx].id);}catch{}
-    switchScene(SCENES.findIndex(s=>s.id==='calico'));
-  }else if(SCENES[sceneIdx].id==='calico'){
-    let last;
-    try{last=localStorage.getItem('wall.beforeCat');}catch{}
-    switchScene(Math.max(0,SCENES.findIndex(s=>s.id===last && s.id!=='calico')),-1);
-  }
-});
+const pet=setupPetPicker(home);
 let camState = 'unknown';
 async function startFace() {
   if (tracker.running || camState === 'starting') return;
@@ -986,13 +976,24 @@ function frame() {
 for (const rec of await loadUserScenes()) { try { SCENES.push(sceneFromRecord(rec)); } catch (e) { console.warn(e); } }
 renderStrip();
 // 一開始的桌布：網址 #id ／ ?s=id → 上次看的 → 第一張
-const want = (location.hash.slice(1) || new URLSearchParams(location.search).get('s') || (() => { try { return localStorage.getItem('wall.scene'); } catch (e) { return null; } })() || '').trim();
+let want = (location.hash.slice(1) || new URLSearchParams(location.search).get('s') || (() => { try { return localStorage.getItem('wall.scene'); } catch (e) { return null; } })() || '').trim();
+// Old calico links used to override the wallpaper when the pet changed.
+if(want==='calico'){
+  let saved,previous;
+  try{saved=localStorage.getItem('wall.scene');previous=localStorage.getItem('wall.beforeCat');}catch{}
+  want=[saved,previous,'pool'].find(id=>SCENES.some(s=>s.id===id));
+  const url=new URL(location.href);
+  url.searchParams.delete('s');
+  url.hash=want;
+  history.replaceState(history.state,'',url);
+  try{localStorage.setItem('wall.scene',want);}catch{}
+}
 await buildScene(Math.max(0, SCENES.findIndex((c) => c.id === want)));
 markPicker();
 const startPage = new URLSearchParams(location.search).get('ui');
 let savedPet;
 try{savedPet=localStorage.getItem('wall.pet');}catch{}
-pet.select(startPage==='calico' || (startPage!=='shiba' && (savedPet==='calico' || SCENES[sceneIdx].id==='calico')));
+pet.select(startPage==='calico' || (startPage!=='shiba' && savedPet==='calico'));
 if (['home','shiba','calico'].includes(startPage)) home.go(1, true);
 else { quickGlass.hidden = false; home.showTip(); }
 if (['shiba','calico'].includes(startPage)) room.open(pet.cat);

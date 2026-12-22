@@ -282,19 +282,19 @@ export class Home {
           g.drawImage(source,0,-16,160,176);
           preview.parentElement.classList.add('live');
         }
+        // One spring drives the DOM layers and the refracting contour underneath.
+        const goal=this.cat.still.matches?0:this.pressure;
+        for(let t=Math.min(.08,dt);t>0;t-=.008){
+          const h=Math.min(t,.008);
+          this.speed+=(450*(goal-this.pull)-26*this.speed)*h;
+          this.pull+=this.speed*h;
+        }
+        const p=this.pull, x=1-p*.08, y=1+p*.16, up=Math.max(0,p)*12;
+        ring.style.transform='translateY('+(-up/1.86)+'%) scale('+x+','+y+')';
+        ring.style.setProperty('--glint',(clamp(ex,-1,1)*22+p*18).toFixed(1)+'deg');
+        const k=this.glass.k,dock=this.glass.panels.get('dock').r;
+        if(dock)this.glass.place('petLens',dock.cx+(.75-92*x)*k,dock.cy+(.25-up-92*y)*k,184*x*k,184*y*k,92*Math.min(x,y));
       }
-      // One spring drives the DOM layers and the refracting contour underneath.
-      const goal=this.cat.still.matches?0:this.pressure;
-      for(let t=Math.min(.08,dt);t>0;t-=.008){
-        const h=Math.min(t,.008);
-        this.speed+=(450*(goal-this.pull)-26*this.speed)*h;
-        this.pull+=this.speed*h;
-      }
-      const p=this.pull, x=1-p*.08, y=1+p*.16, up=Math.max(0,p)*12;
-      ring.style.transform='translateY('+(-up/1.86)+'%) scale('+x+','+y+')';
-      ring.style.setProperty('--glint',(clamp(ex,-1,1)*22+p*18).toFixed(1)+'deg');
-      const k=this.glass.k,dock=this.glass.panels.get('dock').r;
-      if(dock)this.glass.place('petLens',dock.cx+(.75-92*x)*k,dock.cy+(.25-up-92*y)*k,184*x*k,184*y*k,92*Math.min(x,y));
     }
     this.tickTime();
     return this.p;

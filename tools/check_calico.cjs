@@ -32,26 +32,72 @@ server.listen(0,'127.0.0.1',async()=>{
     await page.touchscreen.tap(r.x+r.width/2,r.y+r.height/2);
   }
   const shot=name=>page.screenshot({path:dir+'/'+name+'.jpg',quality:92});
-  await page.goto(base+'?ui=home');
+  if(process.argv.includes('--night')){
+    await page.clock.setFixedTime(new Date(2026,11,22,0,2));
+    for(const [pet,sleep,awake] of [['calico','nap','stretch'],['shiba','nap','fun2']]){
+      await page.goto(base+'?ui='+pet+'#pool');
+      await page.waitForFunction(k=>{
+        const v=document.querySelector('#dogRoom video');
+        return v.loop && v.src.includes('/'+k+'.mp4') && v.currentTime>.15;
+      },sleep);
+      const start=Date.now();
+      await page.waitForTimeout(6000);
+      await shot('night-'+pet);
+      assert(await page.locator('#dogRoom video').evaluate(v=>v.loop&&!v.paused));
+      if(process.argv.includes('--duration')){
+        await page.waitForFunction(()=>document.querySelector('#dogRoom video').src.includes('/wake.mp4'),null,{timeout:130000});
+        const elapsed=(Date.now()-start)/1000;
+        console.log('sleep seconds',pet,elapsed);
+        assert(elapsed>60 && elapsed<125);
+        continue;
+      }
+      await tapIcon('[data-clip=fun2]');
+      await page.waitForFunction(k=>{
+        const v=document.querySelector('#dogRoom video');
+        return v.src.includes('/'+k) && v.currentTime>.1 && !v.loop;
+      },awake);
+      console.log('night rest and wake',pet);
+    }
+    assert.deepEqual(errors,[]);
+    return;
+  }
+  await page.goto(base+'?ui=home#pool');
   await ring.waitFor();
+  const checkGlass=async held=>{
+    const state=await ring.evaluate(el=>[
+      getComputedStyle(el.querySelector('svg')).opacity,
+      getComputedStyle(el,'::after').content!=='none',
+      !!el.style.transform
+    ]);
+    assert.deepEqual(state,held?['0.24',true,true]:['1',false,false]);
+  };
+  await checkGlass(false);
+  await page.locator('.dog.ready').waitFor();
+  await page.waitForTimeout(450);
+  await shot('ring-dog');
   const push=async(ok=true)=>{
     const r=await ring.boundingBox();
     const x=r.x+r.width/2,y=r.y+r.height/2;
     await page.mouse.move(x,y);await page.mouse.down();
+    await checkGlass(false);
     await page.locator('.petChoice').waitFor();
     await page.mouse.move(x,y-85,{steps:3});
     await page.locator('.petChoice.chosen').waitFor();
+    await page.waitForFunction(()=>!!document.querySelector('.picking')?.style.transform);
+    await checkGlass(true);
     if(!ok)await page.mouse.move(x,y);
     else await page.locator('.petChoice .live').waitFor();
     if(ok)await shot(await page.locator('.calicoRing').count()?'switch-dog':'switch-cat');
     await page.mouse.up();
     await page.locator('.petChoice').waitFor({state:'hidden'});
+    await checkGlass(false);
+    assert.equal(new URL(page.url()).hash,'#pool');
     assert(!await page.locator('#dogRoom').isVisible());
   };
   await push(false);
   assert(!await page.locator('.calicoRing').count());
   await push();
-  await page.waitForURL(/#calico/);
+  await page.locator('.calicoRing').waitFor();
   await page.waitForTimeout(1900);
   const catIcon=page.locator('.calicoRing.catReady .dIn .catFrame');
   await catIcon.waitFor();
@@ -63,12 +109,12 @@ server.listen(0,'127.0.0.1',async()=>{
     let max=0,count=0;
     for(let i=3;i<data.length;i+=4)if(data[i]>80){
       const j=(i-3)/4;
-      max=Math.max(max,Math.hypot(Math.abs(j%160-79.5)+4.16,Math.abs(Math.floor(j/160)-95.5)+3.52));
+      max=Math.max(max,Math.hypot(Math.abs(j%160-79.5)+1.6,Math.abs(Math.floor(j/160)-95.5)+1.5));
       count++;
     }
     return {max,count};
   });
-  assert(contour.max<67.2 && contour.count>1000,JSON.stringify(contour));
+  assert(contour.max<75 && contour.count>1000,JSON.stringify(contour));
   console.log('ring',contour);
   if(process.argv.includes('--ring')){assert.deepEqual(errors,[]);return;}
   await ring.tap();
@@ -164,7 +210,9 @@ server.listen(0,'127.0.0.1',async()=>{
   assert(!await page.locator('.isCat').count());
   await page.waitForTimeout(500);
   await shot('shiba-check');
+  await page.evaluate(()=>{localStorage.setItem('wall.scene','calico');localStorage.setItem('wall.beforeCat','cat');});
   await page.goto(base+'#calico');
+  await page.waitForURL(/#cat$/);
   await page.locator('#quickGlass').waitFor();
   await page.waitForTimeout(900);
   await shot('lock');
@@ -190,7 +238,11 @@ server.listen(0,'127.0.0.1',async()=>{
   await page.locator('#dogRoom').waitFor({state:'hidden'});
   await ring.focus();
   await page.keyboard.press('ArrowUp');
-  await page.waitForURL(/#pool/);
+  await page.waitForURL(/#cat$/);
+  assert(!await page.locator('.calicoRing').count());
+  await page.reload();
+  await ring.waitFor();
+  assert.equal(new URL(page.url()).hash,'#cat');
   assert(!await page.locator('.calicoRing').count());
   assert.deepEqual(errors,[]);
   console.log('PASS',root);

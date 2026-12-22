@@ -6,6 +6,7 @@
 //  ・華為互動主題：圓環（小藝星環）就是互動的入口；動作跟著時間走（早上伸懶腰、深夜打哈欠跟打瞌睡）
 //  ・圓形頭像的「探出框」：身體裁在環裡、畫在環下面；頭跟尾巴再畫一次在環上面，只露出上緣那一段
 // 每一段的第一格＝最後一格＝同一個站姿，所以段跟段之間直接接得起來；中途被點到才用 140 ms 疊化。
+import { bedtime, nightRest, signature } from './petidle.js';
 const BASE = './assets/shiba/', V = new URL(import.meta.url).search;      // 發佈時 shiba.js?v=… 的版本號也帶給圖集
 const IDLE = { idle1: 3, idle2: 2 };
 //        平常  早上  深夜   下一個比較會接的
@@ -31,7 +32,7 @@ const pick = (w) => { const e = Object.entries(w).filter((x) => x[1] > 0); let r
 export class RingDog {
   constructor(btn, ringSvg) {
     this.btn = btn; btn.classList.add('dog'); btn.setAttribute('aria-label', '開啟柴犬互動頁');
-    btn.innerHTML = `<span class="dIn"><canvas></canvas></span>${ringSvg}<span class="dUp"><canvas></canvas></span><span class="dZ" aria-hidden="true"><i>z</i><i>z</i><i>z</i></span>`;
+    btn.innerHTML = `<span class="dIn"><canvas></canvas></span>${ringSvg}<span class="dZ" aria-hidden="true"><i>z</i><i>z</i><i>z</i></span>`;
     this.cv = [...btn.querySelectorAll('canvas')]; this.cx = this.cv.map((c) => c.getContext('2d'));
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.sheets = new Map(); this.recent = []; this.pokes = []; this.cur = null; this.next = null; this.prev = null; this.touched = 0; this.frame = '';
@@ -43,7 +44,7 @@ export class RingDog {
       for (const c of Object.values(m.clips)) { c.t = []; let t = 0; for (const h of c.hold) { c.t.push(t); t += +h / m.fps; } c.len = t; }
       for (const c of this.cv) { c.width = m.cell[0]; c.height = m.cell[1]; }
       this.touched = performance.now();
-      const first = this.still ? 'idle1' : 'fun1';                                     // 進桌面先揮個手
+      const first = this.still ? 'idle1' : bedtime() ? 'sorrow1' : 'fun1';                                     // 進桌面先揮個手
       await this.load(first); this.play(first); this.btn.classList.add('ready');
     })().catch((e) => { console.warn('shiba', e); });                                   // 抓不到：就是原來的圓環
   }
@@ -68,7 +69,11 @@ export class RingDog {
   // 接下來播什麼
   plan() {
     const k = this.cur.k, last = this.recent[this.recent.length - 1];
+    const now=new Date();
+    const action=signature('dog',this.recent,now,Math.random);
     if (this.still) this.next = 'idle1';
+    else if(action)this.next=action;
+    else if(bedtime(now))this.next=k==='sorrow1'?'idle1':k==='meh2'?'sorrow1':'meh2';
     else if (!(k in IDLE) && Math.random() < 0.5) this.next = pick(IDLE);              // 動作之後一半的機會先喘口氣（每段頭尾本來就站著不動一下）
     else if (k in IDLE && !this.twice && Math.random() < 0.15) { this.next = pick({ ...IDLE, [k]: 0 }); this.twice = true; }   // 偶爾多待機一輪
     else {
@@ -111,7 +116,7 @@ export class RingDog {
       const a = NAP.from * C.len, b = NAP.to * C.len;
       if (!c.nap && c.dir > 0 && c.t >= b) {
         const h = new Date().getHours(), idle = performance.now() - this.touched;
-        if (Math.random() < (idle > 60000 || h >= 22 || h < 5 ? 1 : 0.45)) { c.nap = 9 + Math.random() * 12; c.sp = 0.45; this.btn.classList.add('nap'); } else c.woke = true;
+        if (Math.random() < (idle > 60000 || h >= 22 || h < 5 ? 1 : 0.45)) { c.nap = nightRest() || 9 + Math.random() * 12; c.sp = 0.45; this.btn.classList.add('nap'); } else c.woke = true;
       }
       if (c.nap) {
         c.nap -= dt; if (c.t >= b) { c.t = b; c.dir = -1; } else if (c.t <= a) { c.t = a; c.dir = 1; }
@@ -124,7 +129,7 @@ export class RingDog {
       c.t = C.len - 1e-3;                                                               // 下一段還沒下載完：停在站姿
     }
     if (this.prev && (this.prev.at += dt / FADE) >= 1) this.prev = null;
-    const ox = (-ex * 2.6).toFixed(2), oy = (ey * 2).toFixed(2), sh = ox + ',' + oy;
+    const ox = (-ex * 1.4).toFixed(2), oy = (ey * 1.1).toFixed(2), sh = ox + ',' + oy;
     if (sh !== this.sh) { this.sh = sh; for (const v of this.cv) v.style.transform = `translate(${ox}%, ${oy}%)`; }
     this.draw();
   }

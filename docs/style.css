@@ -216,14 +216,15 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 #dock { position: absolute; left: calc(var(--u) * 41); top: calc(var(--u) * 106); width: calc(var(--u) * 844); height: calc(var(--u) * 182); }
 #dock .app { position: absolute; top: calc(var(--u) * 29.500); width: calc(var(--u) * 124); } #dock .app:nth-child(1) { left: calc(var(--u) * 30); } #dock .app:nth-child(2) { left: calc(var(--u) * 195); }
 #dock .app:nth-child(3) { left: calc(var(--u) * 361); } #dock .app:nth-child(4) { left: calc(var(--u) * 526); } #dock .app:nth-child(5) { left: calc(var(--u) * 692); }
-/* 圓環裡的柴犬（shiba.js）：100 單位 = 圓環圖示的寬；.dIn = 環的洞（畫在環下面），.dUp = 上緣那一段（畫在環上面，頭跟尾巴探出來） */
+/* Draw a single transparent pet above the ring, including ears and tail. */
 #dock .app.dog { scale: 1.5; }
 #dock .app:nth-child(2) { left: calc(var(--u) * 180); }
 #dock .app:nth-child(4) { left: calc(var(--u) * 541); }
 .dog span { position: absolute; display: block; pointer-events: none; } .dog canvas { position: absolute; display: block; opacity: 0; transition: opacity .35s; will-change: transform; } .dog.ready canvas { opacity: 1; }
-.dog svg { position: relative; } .dIn { left: 8%; top: 8%; width: 84%; height: 84%; border-radius: 50%; overflow: hidden; } .dIn canvas { left: -9.524%; top: -21.429%; width: 119.048%; height: 130.952%; }
-.dUp { left: 0; top: -10%; width: 100%; height: 110%; -webkit-mask: conic-gradient(from -64deg at 50% 54.545%, transparent, #000 5deg 81deg, transparent 86deg); mask: conic-gradient(from -64deg at 50% 54.545%, transparent, #000 5deg 81deg, transparent 86deg); }
-.dUp canvas { left: 0; top: 0; width: 100%; height: 100%; filter: drop-shadow(0 calc(var(--u) * 1.5) calc(var(--u) * 2) rgba(20, 30, 70, .32)); }
+.dog svg { position:relative; }
+.dog .dIn { inset:-10% 0 0; z-index:1; }
+.dIn canvas { inset:0; width:100%; height:100%; }
+#dock .dog:not(.ready):not(.calicoRing) .dIn { background:url(assets/shiba/still.webp) center/contain no-repeat; }
 #dock .app.dog:active svg { transform: none; } .dog.pop { animation: dogpop .42s cubic-bezier(.3, 0, .3, 1); } @keyframes dogpop { 30% { transform: scale(.92); } 62% { transform: scale(1.07); } }
 .dZ { left: 60%; top: -6%; } .dZ i { position: absolute; left: 0; top: 0; color: #fff; font: 800 calc(var(--u) * 27) / 1 "home-digits", system-ui; opacity: 0; text-shadow: 0 0 calc(var(--u) * 5) rgba(30, 50, 110, .55); }
 .dog.nap .dZ i { animation: dogz 3.6s linear infinite; } .dog.nap .dZ i:nth-child(2) { animation-delay: 1.2s; } .dog.nap .dZ i:nth-child(3) { animation-delay: 2.4s; }
@@ -489,10 +490,10 @@ html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; ove
 #dock .dog.calicoRing.catReady .catFrame { display:block; opacity:1; }
 #dock .dog.calicoRing.catReady .dIn { background:none; }
 #dock .dog.calicoRing .dIn, .petChoice div { background:transparent url(assets/play/calico/ring-still.webp) center bottom / 100% auto no-repeat; }
-#dock .dog.calicoRing .dIn { background-size:119.048% 130.952%; background-position:50% 69.23%; }
+#dock .dog.calicoRing .dIn { background-size:contain; }
 #dock .dog.picking { filter:brightness(1.08); }
-#dock .dog svg { opacity:.24; filter:none; }
-#dock .dog::after {
+#dock .dog.picking svg { opacity:.24; filter:none; }
+#dock .dog.picking::after {
   content:""; position:absolute; inset:1%; border-radius:50%; pointer-events:none;
   transform:rotate(var(--glint,0deg));
   background:radial-gradient(ellipse 34% 9% at 44% 7%,#fffe,transparent 95%),

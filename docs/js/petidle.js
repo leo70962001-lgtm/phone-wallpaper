@@ -13,6 +13,34 @@ const stages=[[0,night],[5,night],[6,dawn],[7.5,morning],[9,morning],[11,day],
               [13,noon],[14,noon],[16,day],[18,evening],[19.5,evening],
               [21,dusk],[23,night],[24,night]];
 
+// Local-time art direction. Duration is in seconds of visible playback.
+export function bedtime(now=new Date()){
+  return now.getHours()<5 || now.getHours()===23;
+}
+export function nightRest(now=new Date(),random=Math.random){
+  const h=now.getHours();
+  if(h<5)return 65+random()*45;
+  if(h===23)return 35+random()*25;
+  return 0;
+}
+export function signature(kind,history,now,random){
+  const h=now.getHours(),last=history.at(-1);
+  const chain=h<5||h===23
+    ? (kind==='cat'?['yawn','sleep']:['meh2','sorrow1'])
+    : h>=5&&h<10
+    ? (kind==='cat'?['sniff','listen','reach']:['fun2','fun1','joy2'])
+    : h>=12&&h<15
+    ? (kind==='cat'?['groom','blink','yawn','sleep']:['meh2','sorrow1'])
+    : h>=16&&h<21
+    ? (kind==='cat'?['listen','reach','paw']:['meh1','beg','joy2'])
+    : [];
+  if(!chain.length)return;
+  const i=chain.indexOf(last);
+  const next=chain[i+1];
+  if(!next || history.slice(-4).includes(next))return;
+  if((bedtime(now) && i===0) || random()<(i>=0 ? .82 : .36))return next;
+}
+
 function rhythm(now){
   const hour=now.getHours()+now.getMinutes()/60+now.getSeconds()/3600;
   const next=stages.findIndex(([h])=>h>hour);
@@ -55,6 +83,8 @@ function weightedClip(keys,weights,random){
 }
 
 export function chooseIdle(history,now=new Date(),random=Math.random,follow=false){
+  const action=signature('dog',history,now,random);
+  if(action)return action;
   const row=rhythm(now), energy=row.at(-1), last=history.at(-1);
   const settling=['sorrow1','meh2','lap','dash','hype1','return'].includes(last);
   const recent=history.slice(-4);
@@ -92,6 +122,8 @@ Object.assign(catLabels,{alert:'搖搖尾巴',reach:'伸手打招呼',listen:'�
   dash:'衝過來撞玻璃',lap:'繞一圈',walkout:'走出去',return:'回來囉！'});
 export function roomCatIdle(history,now=new Date(),random=Math.random){
   const last=history.at(-1);
+  const action=signature('cat',history,now,random);
+  if(action)return action;
   const base=catIdle(last,now,random);
   const h=now.getHours();
   const active=(h>=5 && h<10)||(h>=16 && h<21);
