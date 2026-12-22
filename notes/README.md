@@ -431,3 +431,8 @@
 - [貓的晨昏活動](https://www.cats.org.uk/help-and-advice/caring-for-your-cat/home-and-environment/cats-at-night)、[狗的肢體姿勢](https://www.dogstrust.org.uk/dog-advice/understanding-your-dog/body-language)與[犬隻夜間休息研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC10177158/)用於選方向。時間和機率是體驗設計值。晨間貓低頭聞、側耳、伸爪，狗伸展、揮手、踏步。傍晚貓側耳後伸爪拍打，狗回望再舉掌。互動頁 23 時自動睡 35–60 秒，0 至 4 時每輪 65–110 秒加上末段呼吸，手動叫醒可中斷。狗取 doze 第 42 至 45 格閉眼片段並銜接醒來，避免用睜眼喘息代替睡眠。
 - 驗證用 node tools/check_idle.mjs、node tools/check_calico.cjs docs、同指令另加 --night 以及 --night --duration。檢查一般按下、長按、放棄、上推、桌布保持、舊連結、切回、重新整理、睡覺與喚醒。錄影及相機實機效果不在這次模擬範圍。
 - Chrome 手機尺寸測試通過。00:02 自動睡眠一輪至醒來片段實測三花 108.708 秒、柴犬 96.325 秒。另測中途喚醒兩者皆通過。
+
+## 2026-12-22 三花貓舔爪光線 mxy19ahn
+
+- 與 1ba58db 同姿勢對照。參考 [OpenCV 亮度分布](https://docs.opencv.org/4.x/d1/db7/tutorial_py_histogram_begins.html) 與 [Alpha 合成](https://ciechanow.ski/alpha-compositing/)，只採樣不透明、位置穩定的白毛。拍爪及伸展的腳掌移動，不能沿用同一區域。限定 groom，依待機胸口與落地腳掌分區校色，跨七格平滑，排除深色花紋及下巴陰影，保留原始遮罩與節奏。
+- tools/pack_cat_actions.py groom 重打。tools/check_groom_light.py 傳入上版影片路徑，比較第 15–40 格與待機的平均亮度差，胸口 10.85 → 1.03，腳掌 30.74 → 5.79，背部 4.55 → 3.47。56 格、21 fps。node tools/check_calico.cjs docs --groom 檢查 390×740 觸控進入、舔爪及接續播放。對照留在 work/pet/calico/groom-light-compare.png。

@@ -53,8 +53,34 @@ def stage(im,wide):
         canvas[b-w:b,x-10:x]=cv2.resize(side,(10,w),interpolation=cv2.INTER_AREA)
     return canvas
 
+def match_groom_light(frames):
+    """Use the resting foreleg as a lighting reference during the paw lift."""
+    # The other paw crosses the muzzle. Sampling it or the whole silhouette
+    # changes the exposure of the stationary stripes as the cat looks down.
+    y,x=np.mgrid[:384,:384].astype(np.float32)
+    chest=np.exp(-.5*(((x-67)/60)**2+((y-252)/62)**2))
+    foot=np.exp(-.5*(((x-76)/38)**2+((y-350)/43)**2))
+    def sample(im):
+        return np.array([np.median(im[t:b,l:r,:3][im[t:b,l:r,3]>232],axis=0)
+                         for t,b,l,r in [(250,292,40,82),(322,364,55,97)]])
+    ref=sample(anchor)
+    drift=np.array([ref-sample(im) for im in frames])
+    assert np.isfinite(drift).all()
+    drift=cv2.GaussianBlur(drift,(1,7),1.3)
+    for i,im in enumerate(frames):
+        rgb=im[:,:,:3].astype(np.float32)
+        # Fade the correction out over coloured fur and contact shadows.
+        white=smooth((rgb[:,:,1]-85)/67)*smooth((92-(rgb[:,:,0]-rgb[:,:,2]))/33)
+        amount=smooth(min(i,len(frames)-1-i)/5)
+        foreleg,paw=np.clip(drift[i],0,40)
+        correction=chest[:,:,None]*foreleg*.74+foot[:,:,None]*paw*.79
+        rgb+=correction*(amount*white*smooth((244-rgb[:,:,1])/40))[:,:,None]
+        im[:,:,:3]=np.uint8(np.clip(rgb+.5,0,255))
+
 def clip(name,wide=False):
-    frames=[stage(im,wide) for im in source(name)]
+    raw=list(source(name))
+    if name=='groom':match_groom_light(raw)
+    frames=[stage(im,wide) for im in raw]
     if name!='alert':
         frames[0]=blank if name=='widein' else still
         if name!='standup':frames[-1]=blank if name=='wideout' else still

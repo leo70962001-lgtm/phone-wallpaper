@@ -129,6 +129,20 @@ server.listen(0,'127.0.0.1',async()=>{
   },[key,t]);
   assert.equal(await page.locator('.petActions button').count(),19);
   assert(!await page.locator('.petActions button[title=undefined]').count());
+  if(process.argv.includes('--groom')){
+    await tapIcon('[data-clip=idle2]');
+    await waitClip('groom',.9);
+    await shot('groom-light');
+    await waitClip('groom',2.1);
+    await page.waitForFunction(()=>{
+      const v=document.querySelector('#dogRoom video');
+      return !v.src.includes('/groom.mp4') && v.currentTime>.15 && !v.paused;
+    });
+    await shot('groom-exit');
+    assert.deepEqual(errors,[]);
+    console.log('groom playback and transition passed');
+    return;
+  }
   if(process.argv.includes('--actions')){
     for(const [clip,control] of [['stretch','fun2'],['groom','idle2'],['meow','howl'],['alert','sorrow2'],['reach','fun1'],['meow','beg'],['listen','beg'],['lick','joy2'],['sniff','joy2'],['dash','dash']]){
       await tapIcon('[data-clip='+control+']');

@@ -6,7 +6,7 @@
 //  ・華為互動主題：圓環（小藝星環）就是互動的入口；動作跟著時間走（早上伸懶腰、深夜打哈欠跟打瞌睡）
 //  ・圓形頭像的「探出框」：身體裁在環裡、畫在環下面；頭跟尾巴再畫一次在環上面，只露出上緣那一段
 // 每一段的第一格＝最後一格＝同一個站姿，所以段跟段之間直接接得起來；中途被點到才用 140 ms 疊化。
-import { bedtime, nightRest, signature } from './petidle.js?v=mxxz7951';
+import { bedtime, nightRest, signature } from './petidle.js?v=mxy19ahn';
 const BASE = './assets/shiba/', V = new URL(import.meta.url).search;      // 發佈時 shiba.js?v=… 的版本號也帶給圖集
 const IDLE = { idle1: 3, idle2: 2 };
 //        平常  早上  深夜   下一個比較會接的

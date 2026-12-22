@@ -5,18 +5,18 @@
 // 眼睛能偏多少：依每張卡片的實際範圍精算（eyeBounds），任何角度都不會看到卡片的邊。
 // 每張桌布的圖層／深度／時鐘位置在 scenes.js。
 import * as THREE from 'three';
-import { FaceTracker } from './face.js?v=mxxz7951';
-import { GlassClock, loadClockFont } from './clock.js?v=mxxz7951';
-import { makeWater } from './water.js?v=mxxz7951';
-import { makePetals } from './petals.js?v=mxxz7951';
-import { makeClockShadow } from './clockshadow.js?v=mxxz7951';
-import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mxxz7951';
-import { CLOCK_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxxz7951';
-import { createDogRoom } from './dogroom.js?v=mxxz7951';
-import { setupFullscreen } from './fullscreen.js?v=mxxz7951';
-import { setupPetPicker } from './petpicker.js?v=mxxz7951';
-import { Home } from './home.js?v=mxxz7951';
-import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mxxz7951';
+import { FaceTracker } from './face.js?v=mxy19ahn';
+import { GlassClock, loadClockFont } from './clock.js?v=mxy19ahn';
+import { makeWater } from './water.js?v=mxy19ahn';
+import { makePetals } from './petals.js?v=mxy19ahn';
+import { makeClockShadow } from './clockshadow.js?v=mxy19ahn';
+import { SCENES, setupScene, GLASS_SHAPE } from './scenes.js?v=mxy19ahn';
+import { CLOCK_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxy19ahn';
+import { createDogRoom } from './dogroom.js?v=mxy19ahn';
+import { setupFullscreen } from './fullscreen.js?v=mxy19ahn';
+import { setupPetPicker } from './petpicker.js?v=mxy19ahn';
+import { Home } from './home.js?v=mxy19ahn';
+import { editPhoto, loadUserScenes, saveUserScene, deleteUserScene, sceneFromRecord } from './custom.js?v=mxy19ahn';
 
 const $ = (id) => document.getElementById(id);
 // 發布版本（tools/build_site.js 蓋上 ?v=）：圖層／scene.json 也帶同一個版本 → 更新後不會拿到快取裡的舊圖
