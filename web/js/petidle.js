@@ -51,7 +51,8 @@ export function chooseIdle(history,now=new Date(),random=Math.random,follow=fals
     const link=links[last]?.includes(key);
     const abrupt=settling && ['lap','howl','fun1','beg','joy2','cheeky'].includes(key);
     const cooldown=recent.includes(key)?Math.max(0,1-3*energy):1;
-    return row[i]*cooldown*repeat*(related ? .12:1)*(link ? (follow?5:2):1)*(abrupt ? .04:1);
+    // 時段差異拉大：權重取 1.8 次方，每個時段的主要動作更突出，冷門動作更少見。
+    return row[i]**1.8*cooldown*repeat*(related ? .12:1)*(link ? (follow?5:2):1)*(abrupt ? .04:1);
   });
   let pick=random()*weights.reduce((total,n)=>total+n,0);
   for(let i=0;i<clips.length;i++){

@@ -17,14 +17,13 @@ FLOOR=771            # Shiba paws: H*.804 + 1.39*W*(.8325-.834)
 HEIGHT=310           # a sitting cat ~0.75x a standing Shiba (414 px): a bit above real scale so it reads on the phone
 CLIPS=['idle1','idle2','groom','lick','yawn','stretch','loaf','lie','rise','sleep','doze',
        'blink','bunt','knead','swish','swat','pounce','chatter','trill','roll','walkout','return','charge','climb','hop']
-CLIMB_LINE=810        # frame y of the Dock's top edge in the room's crop (canvas 1.734x, offset -619 on a 900 px phone)
 FREE={'walkout','return','charge','climb','hop'}   # hop: the head leaves the top of the render at the peak (= the top of the phone)   # these leave the frame or fill it with the face
 master=WORK/'master.png'
 a0=np.asarray(Image.open(master))[...,3]
 ys,xs=np.nonzero(a0>128)
 mh,mw=a0.shape
 top,bottom,cx=ys.min()/mh,ys.max()/mh,(xs.min()+xs.max())/2/mw
-def frames(key):
+def frames(key,parts=False):
     base=WORK/'rgba'/key
     meta=json.loads((base/'done.json').read_text())
     if meta['master']!=hashlib.sha256(master.read_bytes()).hexdigest():raise ValueError('Mismatched master: '+key)
@@ -43,13 +42,18 @@ def frames(key):
             a[plate]=0
             near=cv2.dilate(np.uint8(plate),np.ones((5,5),np.uint8))>0
             c[...,1]=np.where(near&(g>np.maximum(r,b)),np.maximum(r,b),g).astype(np.uint8)
+        if parts:   # climb: the ledge keyframe left a dark-green shadow under the paws
+            dark=(g>45)&(g>np.maximum(r,b)+25)
+            a[dark]=0
         n,lab,st,_=cv2.connectedComponentsWithStats(np.uint8(a>30))
-        if n>1:a[lab!=1+np.argmax(st[1:,cv2.CC_STAT_AREA])]=0
+        # climb: the two front paws over the ledge are separate blobs; keep every sizeable part
+        if n>1 and parts:a[np.isin(lab,1+np.flatnonzero(st[1:,cv2.CC_STAT_AREA]<a.size*.002))]=0
+        elif n>1:a[lab!=1+np.argmax(st[1:,cv2.CC_STAT_AREA])]=0
         out.append((c,a))
     return out
 def build(key):
     src={'lie':'loaf','rise':'loaf'}.get(key,key)
-    seq=frames(src)
+    seq=frames(src,parts=key=='climb')
     if key=='lie':seq=seq[:29]
     if key=='rise':seq=seq[28:]
     h,w=seq[0][1].shape
@@ -71,29 +75,10 @@ def build(key):
             t=np.arange(len(seq),dtype=float)
             grow=np.clip(np.minimum((t-hit[0]+7)/6,(hit[-1]+7-t)/6),0,1)   # full zoom from 1 frame before the first touch to 1 after the last
             grow=grow*grow*(3-2*grow)
-    # climb: H3 hides the cat behind a ledge ~5% above the floor, which would read as a cut in mid-air.
-    # Pin the lowest visible row to a smooth curve instead: while the cat is still cut by the ledge it stays
-    # exactly on the Dock's top edge (CLIMB_LINE; this also hides the ledge wobbling a few px), then it eases
-    # up to the normal floor over ~1 s. No dip-then-jump when the cat steps from the ledge onto the floor.
     lift=np.zeros(len(seq))
-    if key=='climb':
-        hh=seq[1][1].shape[0]
-        low=np.array([(lambda r:r.max()/hh if len(r) else np.nan)(np.nonzero((a>128).any(1))[0]) for _,a in seq])
-        raw=FLOOR-size*(bottom-low)                     # where that row lands with the normal framing
-        seen=np.flatnonzero(~np.isnan(low[:-1]))
-        start=seen[0]; ledge=np.nanmedian(low[start:start+8])
-        # stay on the Dock edge until the ledge no longer cuts the cat (its feet reached the floor), else a flat cut shows in mid-air
-        leave=next(i for i in range(start,len(seq)-1) if low[i]>=bottom-.012)
-        settle=leave+10
-        # Up to `leave` the lowest row is pinned to the Dock edge; after that the offset fades out over
-        # ~0.6 s so the rendered jump plays as it is (no pinning, no fake hop on top of it).
-        for i in range(start,leave+1):
-            if not np.isnan(raw[i]):lift[i]=CLIMB_LINE-raw[i]
-        lift[:start]=lift[start]
-        t=np.arange(len(seq),dtype=float)
-        u=np.clip((t-leave)/(settle-leave),0,1); u=u*u*u*(u*(u*6-15)+10)       # smootherstep
-        lift[leave+1:]=lift[leave]*(1-u[leave+1:])
-        print('climb ledge',round(ledge,3),'leave',leave,'settle',settle,'lift',np.round(lift[start:settle+1]).astype(int).tolist(),flush=True)
+    # climb: peek (Gemini paws-over-the-ledge keyframe) + climbup. The ledge is on the normal floor line, and
+    # on the desk the whole cat is drawn 39 px lower (dogroom.js DESK_DROP) so that line is the top of the Dock
+    # icons: no lift here, the cat never rises or floats after climbing out.
     big=H/w*1.06                                  # source frame edge = phone height (+ a little)
     for i,(c,a) in enumerate(seq):
         if grow[i]>0:

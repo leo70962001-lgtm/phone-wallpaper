@@ -13,21 +13,27 @@
 // - 搗蛋：貓推東西下桌多半是玩、無聊、討關注；出現時會把圖示撥下去、撲、衝向鏡頭，越沒人理越常搗蛋。
 const clips = ['idle1', 'idle2', 'groom', 'lick', 'yawn', 'stretch', 'loaf', 'knead', 'chatter', 'blink', 'swat', 'pounce', 'charge'];
 const MISCHIEF = new Set(['swat', 'pounce', 'charge']);
-// 每個時段各動作的相對權重：深夜幾乎都在揣手手睡覺、早上醒來洗臉伸懶腰、白天東張西望看鳥、午後再睡一輪。
-// 差異故意拉大，讓不同時間打開就看得出作息不同（模擬結果見 tools/check_cat_idle.mjs）。
-// 後三欄是搗蛋（撥圖示、撲、衝鏡頭）：白天最多，深夜幾乎不搗蛋。
+// 每個時段各動作的相對權重。貓是晨昏性動物：清晨和黃昏最瘋（暴衝、撲、撥東西），深夜和午後幾乎都在睡，
+// 早上專心洗臉伸懶腰，白天守著窗外看鳥，晚上黏人踩奶慢眨眼。每個時段都有一兩個「招牌動作」佔大半，
+// 不同時間打開一眼就看得出差別（模擬結果見 tools/check_cat_idle.mjs）。後三欄是搗蛋（撥圖示、撲、衝鏡頭）。
+//               idle1 idle2 groom lick yawn stretch loaf knead chatter blink swat pounce charge
 const rows = {
-  night:   [8, 2, 1, 2, 7, 1, 70, 6, 0, 3, 2, 1, 0],
-  morning: [4, 8, 22, 9, 11, 20, 2, 4, 6, 4, 5, 6, 3],
-  day:     [10, 13, 11, 11, 3, 8, 4, 5, 9, 4, 10, 7, 5],
-  nap:     [8, 2, 3, 6, 12, 1, 56, 7, 1, 4, 2, 1, 0],
+  night:     [3, 1, 0, 1, 4, 0, 88, 2, 0, 1, 0, 0, 0],      // 23–05 深夜：揣手手睡覺
+  dawn:      [2, 6, 3, 1, 2, 6, 2, 4, 16, 2, 18, 20, 18],   // 05–08 清晨暴走：叫你起床
+  morning:   [3, 6, 34, 16, 6, 24, 1, 3, 3, 2, 1, 1, 0],    // 08–11 早上：洗臉、伸懶腰
+  day:       [10, 22, 6, 6, 3, 4, 8, 4, 26, 5, 4, 2, 0],    // 11–13 白天：東張西望、看窗外的鳥
+  nap:       [3, 1, 1, 2, 8, 1, 80, 3, 0, 1, 0, 0, 0],      // 13–16 午後：再睡一輪
+  afternoon: [8, 18, 6, 5, 3, 5, 6, 4, 22, 6, 8, 6, 3],     // 16–18 傍晚前：醒來看鳥
+  dusk:      [2, 5, 2, 1, 1, 4, 2, 2, 10, 2, 22, 25, 22],   // 18–21 黃昏暴走：最會搗蛋
+  evening:   [6, 4, 8, 4, 10, 4, 10, 28, 1, 22, 1, 1, 0],   // 21–23 晚上：黏人踩奶、慢眨眼
 };
 // 最後一次有人碰牠的時間（dogroom.js 在使用者動作時呼叫 noteUser）。超過 12 秒沒人理，搗蛋權重 ×2.5。
 let lastUser = 0;
 export function noteCatUser(now = Date.now()) { lastUser = now; }
 function rowAt(now) {
   const h = now.getHours();
-  return h < 6 || h >= 23 ? rows.night : h < 10 ? rows.morning : h >= 13 && h < 16 ? rows.nap : rows.day;
+  return h < 5 || h >= 23 ? rows.night : h < 8 ? rows.dawn : h < 11 ? rows.morning : h < 13 ? rows.day
+    : h < 16 ? rows.nap : h < 18 ? rows.afternoon : h < 21 ? rows.dusk : rows.evening;
 }
 export function chooseCatIdle(history, now = new Date(), random = Math.random) {
   // 待了幾段就走：進來（return）後第 3 段起越來越可能離開，深夜、午睡時比較懶得動。
@@ -117,7 +123,6 @@ export const CAT = {
   awayFor: (random = Math.random) => 15000 + random() * 45000,
   // 叫出來時：前爪先從 Dock 上緣伸出來，再整隻爬上來（climb）；自己回來時一半走進來、一半爬上來。
   enter: 'climb',
-  after: { climb: 'hop' },              // 爬上來之後開心地往上跳一下
   backClip: (random = Math.random) => random() < 0.5 ? 'climb' : 'return',
   answersCall: (random = Math.random) => random() < 0.25,
   awayLabel: '貓咪不在…晚點會自己晃回來',

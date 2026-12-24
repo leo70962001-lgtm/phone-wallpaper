@@ -148,6 +148,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
   buffer.width = 896; buffer.height = 960;
   const ctx = buffer.getContext('2d', { willReadFrequently: true });
   let frameId, lastFrame;
+  const DESK_DROP = 39;   // frame px between the room floor (y 771) and the top of the Dock icons (y 810)
   // 同一幀左邊是原色，右邊是透明度。只在解碼新幀時合成。
   function render(now, metadata) {
     if (!panel.open) return;
@@ -174,8 +175,10 @@ export function createDogRoom(phone, onChange, toggleFace) {
       const beat=Math.floor(t/2.5);
       const inFront=lap && frontPass && beat>=1 && beat<=3;
       // Only swap planes while the studio frame is empty. No change of scale.
-      if (inFront) out.clearRect(0,0,448,960);
-      else out.putImageData(frame,0,0);
+      // 桌面上的貓站在 Dock 圖示上緣（比平常的地板線低 39 格），從那裡爬上來就不用再往上浮。
+      const drop = desk && pet.id === 'cat' ? DESK_DROP : 0;
+      if (inFront || drop) out.clearRect(0,0,448,960);
+      if (!inFront) out.putImageData(frame,0,drop);
       movie.style.backgroundImage = 'none';
       motion.tick(action, t, reduced.matches || grid.inert || wallOnly, frame);
       if (lap) {
@@ -381,7 +384,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
       const next=pending;
       pending=null;
       next();
-    }else if(pet.after?.[current]) play(pet.after[current], null, true);   // 接著演：貓爬上來之後跳一下
+    }else if(pet.after?.[current]) play(pet.after[current], null, true);   // 接著演的動作（pet.after，目前沒有用到）
     else nextIdle();
   };
   pause.onclick = () => {

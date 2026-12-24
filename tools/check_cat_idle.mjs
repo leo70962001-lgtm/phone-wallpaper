@@ -4,7 +4,7 @@
 import { chooseCatIdle, catRest } from '../web/js/petcat.js';
 const keys = ['idle1', 'idle2', 'groom', 'lick', 'yawn', 'stretch', 'loaf', 'knead', 'chatter', 'blink', 'swat', 'pounce', 'charge', 'walkout'];
 const names = { idle1: '發呆', idle2: '東張西望', groom: '洗臉', lick: '舔毛', yawn: '打哈欠', stretch: '伸懶腰', loaf: '揣手手（含睡）', knead: '踩奶', chatter: '看鳥', blink: '慢眨眼', swat: '撥圖示', pounce: '撲', charge: '衝鏡頭', walkout: '離開（含不在）' };
-const slots = [['深夜 23–06', 2], ['早上 06–10', 8], ['白天 10–13、16–23', 11], ['午後 13–16', 14]];
+const slots = [['深夜 23–05', 2], ['清晨 05–08', 6], ['早上 08–11', 9], ['白天 11–13', 12], ['午後 13–16', 14], ['傍晚 16–18', 17], ['黃昏 18–21', 19], ['晚上 21–23', 22]];
 let s = 1;
 const rand = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
 // 模擬時沒人碰牠（noteCatUser 從沒被呼叫），所以搗蛋權重都是 ×2.5 的「無聊」狀態。
