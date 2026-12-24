@@ -2,10 +2,10 @@
 // 鎖定畫面往上滑 → 桌面；桌面往下滑（或點圓點左邊的鎖）→ 回鎖定畫面。兩頁後面都是同一張會動的 3D 桌布。
 // 版面照截圖量的（927×2000，單位 u = 畫面寬 / 927）；玻璃在 homeglass.js（WebGL），字和圖示是一般的 DOM。
 // 圖示全部自己畫（homeicons.js），每一個都真的有用；不放任何現成 App 的標誌。
-import { HomeGlass } from './homeglass.js?v=mxrmi1cr';
-import { ICONS, GLYPH, weatherGlyph } from './homeicons.js?v=mxrmi1cr';
-import { RingDog } from './shiba.js?v=mxrmi1cr';
-import { HOME_STYLES, styleButtons, markStyle } from './glasspresets.js?v=mxrmi1cr';
+import { HomeGlass } from './homeglass.js?v=my0xmej2';
+import { ICONS, GLYPH, weatherGlyph } from './homeicons.js?v=my0xmej2';
+import { RingDog } from './shiba.js?v=my0xmej2';
+import { HOME_STYLES, styleButtons, markStyle } from './glasspresets.js?v=my0xmej2';
 
 // 兩個時鐘可以選的城市：[名稱, 時區, 緯度, 經度]
 const CITIES = [
@@ -72,6 +72,7 @@ export class Home {
     this.phone.insertBefore(el, document.getElementById('sceneName'));
     this.$ = (s) => el.querySelector(s);
     this.dog = new RingDog(this.$('#dock [data-do="ring"]'), ICONS.ring);
+    this.ringPets(this.$('#dock [data-do="ring"]'));
     this.toastEl = Object.assign(document.createElement('div'), { id: 'hToast' }); this.phone.appendChild(this.toastEl);
     this.hint = Object.assign(document.createElement('div'), { id: 'hHint', innerHTML: '<i></i>上滑進桌面' }); this.phone.appendChild(this.hint);
     // 選城市／桌面設定：同一張從下面滑上來的玻璃面板（樣式跟玻璃設定一樣）
@@ -103,6 +104,123 @@ export class Home {
     });
   }
 
+  // 長按圓環 → 上面冒出一隻貓 → 往上推就進貓咪互動頁（放開沒推夠就縮回去；點一下還是柴犬）
+  ringPets(btn) {
+    // 圓環裡可以是柴犬或貓：長按切換、雙擊讓圓環裡那一隻走進桌面、按住直接拖可以移動圓環。
+    const cat = Object.assign(document.createElement('span'), { className: 'dCat' });
+    cat.innerHTML = '<canvas width="240" height="240"></canvas>';
+    btn.appendChild(cat);
+    // 圓環裡的貓跟柴犬一樣是即時動畫：播 idle1（左原色右透明度），每格合成到小畫布。
+    // 大小：坐著的貓約是站著柴犬的 0.75 倍高（見 CSS 的 .dCat）。
+    const cv = cat.querySelector('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+    const vid = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, preload: 'none' });
+    const work = Object.assign(document.createElement('canvas'), { width: 240, height: 480 }), wx = work.getContext('2d', { willReadFrequently: true });
+    // 取景：貓坐在 448×960 畫面中央，腳在 y=771（tools/build_cat.py 的 FLOOR）；方框比身高大一點。
+    const CROP = { x: 39, y: 413, s: 370 };            // 貓高 310（tools/build_cat.py 的 HEIGHT），佔方框 0.84
+    let raf = 0;
+    const draw = () => {
+      raf = requestAnimationFrame(draw);
+      if (vid.readyState < 2 || document.hidden) return;
+      wx.drawImage(vid, CROP.x, CROP.y, CROP.s, CROP.s, 0, 0, 240, 240);
+      wx.drawImage(vid, CROP.x + 448, CROP.y, CROP.s, CROP.s, 0, 240, 240, 240);
+      const c = wx.getImageData(0, 0, 240, 240), a = wx.getImageData(0, 240, 240, 240).data;
+      for (let i = 3; i < c.data.length; i += 4) c.data[i] = a[i - 1];
+      cx.putImageData(c, 0, 0);
+    };
+    const live = (on) => {
+      cancelAnimationFrame(raf);
+      if (on) { if (!vid.src) vid.src = './assets/cat/idle1.mp4' + new URL(import.meta.url).search; vid.play().catch(() => {}); raf = requestAnimationFrame(draw); }
+      else vid.pause();
+    };
+    this.ringPet = ls.get('ringPet', 'shiba') === 'cat' ? 'cat' : 'shiba';
+    const showPet = (pop) => {
+      const isCat = this.ringPet === 'cat';
+      btn.classList.toggle('isCat', isCat);
+      btn.setAttribute('aria-label', (isCat ? '貓咪' : '柴犬') + '：雙擊叫牠出來，長按換成' + (isCat ? '柴犬' : '貓咪'));
+      live(isCat);
+      if (pop) { btn.classList.remove('swap'); void btn.offsetWidth; btn.classList.add('swap'); }
+    };
+    showPet(false);
+    let st = null;
+    // 像鴻蒙的懸浮導航球：按住直接拖就能把圓環拖出 Dock，放開吸到左右邊緣；拖回 Dock 就歸位。
+    // 位置用 --u（桌面設計單位）存，換手機尺寸也對得上；只放在下半部，膠囊才有空間往上長。
+    const dock = this.$('#dock');
+    const unit = () => dock.offsetWidth / 844 || 1;
+    let pos = ls.get('ringPos', null);                      // 相對 Dock 原位的位移（u）
+    const place = (x, y, snap) => {
+      btn.style.transition = snap ? 'translate .42s cubic-bezier(.2, 1.3, .35, 1)' : 'none';
+      btn.style.translate = x || y ? `calc(var(--u) * ${x}) calc(var(--u) * ${y})` : '';
+      btn.classList.toggle('floating', !!(x || y));
+    };
+    const settle = (x, y) => {                              // 放開：回 Dock 或吸邊
+      const u = unit(), r = btn.getBoundingClientRect(), d = dock.getBoundingClientRect(), p = this.phone.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      if (cy > d.top - r.height * .25 && cy < d.bottom && cx > d.left && cx < d.right) { pos = null; ls.set('ringPos', null); place(0, 0, true); return; }
+      const m = p.width * .035 + r.width / 2;
+      const tx = cx - p.left < p.width / 2 ? p.left + m : p.right - m;
+      const ty = Math.min(d.top - r.height * .7, Math.max(p.top + p.height * .45, cy));
+      pos = { x: x + (tx - cx) / u, y: y + (ty - cy) / u };
+      ls.set('ringPos', pos); place(pos.x, pos.y, true);
+    };
+    if (pos) requestAnimationFrame(() => { place(pos.x, pos.y, false); settle(pos.x, pos.y); });
+    addEventListener('resize', () => { if (pos) settle(pos.x, pos.y); });
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button > 0 || this.p < 0.6 || this.hidden) return;
+      e.stopPropagation();                                   // 不要再觸發桌面的長按選單／滑回鎖定畫面
+      st = { id: e.pointerId, y: e.clientY, x: e.clientX, on: false };
+      st.timer = setTimeout(() => {                          // 長按：柴犬 ↔ 貓
+        if (!st) return;
+        st.on = true; this.eat = performance.now();
+        this.ringPet = this.ringPet === 'cat' ? 'shiba' : 'cat';
+        ls.set('ringPet', this.ringPet);
+        showPet(true);
+        this.toast?.(this.ringPet === 'cat' ? '換成貓咪，雙擊叫牠出來' : '換成柴犬，雙擊叫牠出來');
+        navigator.vibrate?.(12);
+      }, 480);
+    });
+    btn.addEventListener('pointermove', (e) => {
+      if (!st || e.pointerId !== st.id || st.on) return;
+      const dy = st.y - e.clientY;
+      if (!st.drag && Math.hypot(e.clientX - st.x, dy) > 10) {   // 長按前就動了 → 拖著走
+        clearTimeout(st.timer); st.drag = true; st.from = pos || { x: 0, y: 0 };
+        try { btn.setPointerCapture(st.id); } catch (err) { /* 合成事件 */ }
+        btn.classList.add('dragging');
+      }
+      if (st.drag) {
+        e.stopPropagation();
+        const k = this.phone.getBoundingClientRect().width / this.phone.offsetWidth || 1, u = unit() * k;
+        st.now = { x: st.from.x + (e.clientX - st.x) / u, y: st.from.y - dy / u };
+        place(st.now.x, st.now.y, false);
+      }
+    });
+    const finish = (e) => {
+      if (!st || e.pointerId !== st.id) return;
+      clearTimeout(st.timer);
+      if (st.drag) {
+        const now = st.now || st.from; st = null;
+        e.stopPropagation(); this.eat = performance.now(); btn.classList.remove('dragging');
+        settle(now.x, now.y); return;
+      }
+      if (st.on) { e.stopPropagation(); this.eat = performance.now(); }
+      st = null;
+    };
+    btn.addEventListener('pointerup', finish); btn.addEventListener('pointercancel', finish);
+  }
+
+  // 單擊只讓圓環彈一下；300 ms 內再點一次（雙擊），圓環裡那一隻就走進桌面。
+  ringTap(b) {
+    const now = performance.now();
+    if (now - (this.eat || 0) < 450) return;               // 剛長按切換或剛拖完
+    if (now - (this.ringAt || 0) < 320) {
+      this.ringAt = 0;
+      if (this.ringPet === 'cat') this.act.playCat?.(); else this.act.playDog();
+      return;
+    }
+    this.ringAt = now;
+    b.classList.remove('swap'); void b.offsetWidth; b.classList.add('swap');
+  }
+
   run(id, b) {
     const a = this.act;
     if (id === 'settings') this.openSettings();
@@ -117,7 +235,7 @@ export class Home {
     else if (id === 'eyes') this.toast(a.recenter());
     else if (id === 'city') this.openCity(this.side || 0);
     else if (id === 'view') { this.setHidden(true); this.toast('點一下畫面回桌面'); }
-    else if (id === 'ring') a.playDog();
+    else if (id === 'ring') this.ringTap(b);
     else if (id === 'share') this.share();
     else if (id === 'phone' || id === 'message') { if (this.mobile) location.href = id === 'phone' ? 'tel:' : 'sms:'; else this.toast(id === 'phone' ? '在手機上按會打開電話' : '在手機上按會打開訊息'); }
   }

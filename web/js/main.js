@@ -676,10 +676,25 @@ quickGlass.addEventListener('click', openGlass);
 $('glassBtn').addEventListener('click', openGlass);
 
 // ---------------------------------------------------------------- 桌面那一頁（home.js）
+// 牠走進桌面時撞的是桌面上看得到的 App 圖示（有 svg 的按鈕），圓環本身除外。
+const desk = {
+  walkIn: true,
+  icons: () => {
+    const p = $('phone').getBoundingClientRect();
+    return [...home.el.querySelectorAll('button')].filter((b) => {
+      if (b.dataset.do === 'ring' || !b.querySelector(':scope > svg')) return false;
+      const r = b.getBoundingClientRect();
+      return r.width > 8 && r.right > p.left && r.left < p.right && r.bottom > p.top && r.top < p.bottom;
+    });
+  },
+  layer: () => home.el.querySelector('#hMid'),
+};
 const home = new Home({
   phone: $('phone'), renderer, scenes: SCENES, lunarText, mobile: matchMedia('(pointer: coarse)').matches,
   act: {
-    playDog: () => room.open(),
+    // 從圓環叫出來：不翻頁，圓環收掉，牠直接從畫面右邊走進來。
+    playDog: () => room.open('shiba', desk),
+    playCat: () => room.open('cat', desk),
     scene: (i) => { if (i !== sceneIdx) switchScene(i, i > sceneIdx ? 1 : -1); }, picker: () => openPicker(true), lockGlass: () => openGlass(), upload: (cam) => pickFile(cam),
     split: () => { setSplit(!split); markPicker(); return split; }, layers: () => LAYERS.length,
     recenter: () => { if (tracker.running) { tracker.recenter(); return '已經把現在的位置當成正中'; } startFace(); return MOBILE ? '看不到臉，改用手機的傾斜' : '沒有相機，改用滑鼠'; },
@@ -690,7 +705,9 @@ const home = new Home({
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 const tracker = new FaceTracker($('cam'));
 const room = createDogRoom($('phone'), active => {
-  if (!active) home.el.querySelector('[data-do="ring"]').focus({ preventScroll: true });
+  const ring = home.el.querySelector('[data-do="ring"]');
+  ring.classList.toggle('gone', active);
+  if (!active) ring.focus({ preventScroll: true });
 }, () => {
   if (tracker.running) {
     tracker.stop();
@@ -977,9 +994,9 @@ const want = (location.hash.slice(1) || new URLSearchParams(location.search).get
 await buildScene(Math.max(0, SCENES.findIndex((c) => c.id === want)));
 markPicker();
 const startPage = new URLSearchParams(location.search).get('ui');
-if (startPage === 'home' || startPage === 'shiba') home.go(1, true);
+if (startPage === 'home' || startPage === 'shiba' || startPage === 'cat') home.go(1, true);
 else { quickGlass.hidden = false; home.showTip(); }
-if (startPage === 'shiba') room.open();
+if (startPage === 'shiba' || startPage === 'cat') room.open(startPage);
 addEventListener('resize', requestLayout);
 window.visualViewport?.addEventListener('resize', requestLayout);
 addEventListener('pageshow', requestLayout);

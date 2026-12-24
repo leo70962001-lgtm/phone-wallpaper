@@ -1,147 +1,142 @@
-"""窗邊的貓：Klein 同一張拆出來的板子 → 圖層（web/scenes/cat/）。
-plates (work/scenes/cat/k): base（原圖）、nocat（拿掉貓）、bare（再拿掉窗簾、盆栽）、view（整個窗戶拿掉、只剩外面的街景）、
-skyclouds（只剩天空＋雲）。
-layers (back -> front):
-  sky      天空漸層：skyclouds 晴空的部分擬合 2-D 多項式，往外延伸成 3 倍大卡片（座標夾在原圖範圍 → 外面是同一個漸層）
-  clouds   skyclouds 比天空亮的部分 → alpha＋還原顏色；左右做成無縫循環（會慢慢飄）
-  town     view 裡不是天空的部分（屋頂、樹、遠山），地面式深度：地平線深、越下面越近
-  window   bare 跟 view 不一樣的部分（窗框、牆、窗台）＝ 螢幕玻璃那一層
-  plants   nocat 跟 bare 不一樣、在右邊窗台上的（仙人掌、黃金葛）
-  cat      BiRefNet（base）∩ base≠nocat 的範圍
-  curtain  左邊 nocat≠bare 的部分，薄紗：alpha 0.9
-"""
-import json, os, sys
-sys.path.insert(0, os.path.dirname(__file__))
+"""Pack the H3 cat clips (work/pet/cat01/rgba) into web/assets/cat: colour | alpha mp4, 448x960.
+  D:\\ComfyUI\\app\\.venv\\Scripts\\python.exe tools/build_cat.py [--install]
+Same layout as the Shiba clips (tools/build_full.py), one fixed lens for every clip:
+the cat is a little smaller than the dog, its paws stand on the same line."""
+from pathlib import Path
+import sys, json, hashlib, shutil
 import cv2, numpy as np
-from scenekit import *
-
-SID = 'cat'
-names = ['base', 'nocat', 'bare', 'view', 'skyclouds']
-P = load_plates(SID, names)
-H, W = P['base'].shape[:2]
-m = np.zeros((H, W), np.uint8); m[60:1300, 300:900] = 255
-sk = np.zeros((H, W), np.uint8); sk[60:700, 300:900] = 255
-print(align(P, masks={'view': m, 'skyclouds': sk}))
-OUT = (f'layers3/{SID}', f'web/scenes/{SID}')
-yy, xx = np.mgrid[0:H, 0:W]
-b, g, r = [f32(P['skyclouds'][:, :, i]) for i in range(3)]
-
-# ---------------------------------------------------------------- sky gradient (clear-sky pixels of skyclouds)
-blue = (b - r > 20) & (yy < H * 0.9)
-fit = poly_fit(P['skyclouds'], blue, deg=(2, 3), clip_above=6)
-S = fit(xx, yy)
-# 3x card, coordinates clamped to the picture (outside = same gradient)
-sw, shh = W * 3 // 4, H * 3 // 4                         # quarter resolution is plenty for a smooth gradient
-gx = np.clip(np.linspace(-W, 2 * W, sw), 0, W - 1); gy = np.clip(np.linspace(-H, 2 * H, shh), 0, H - 1)
-GX, GY = np.meshgrid(gx, gy)
-sky_big = fit(GX, GY)
-noise = np.random.default_rng(3).normal(0, 1.2, sky_big.shape)   # dither: no banding in the smooth gradient
-L = {}
-L['sky'] = save_layer(SID, 'sky', sky_big + noise, None, OUT)
-
-# ---------------------------------------------------------------- clouds
-I = f32(P['skyclouds'])
-lum = I.mean(2); slum = S.mean(2)
-sat = (I.max(2) - I.min(2)) / np.maximum(I.max(2), 1); ssat = (S.max(2) - S.min(2)) / np.maximum(S.max(2), 1)
-a1 = np.clip((lum - slum) / np.maximum(250 - slum, 10), 0, 1)
-a2 = np.clip((ssat - sat) / np.maximum(ssat, 0.05), 0, 1)
-ca = np.clip(np.maximum(a1, a2 * 0.9), 0, 1)
-ca = cv2.GaussianBlur(ca, (0, 0), 1.2)
-ca[ca < 0.07] = 0
-ca *= np.maximum(cv2.morphologyEx((ca > 0.12).astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)), (ca > 0.3).astype(np.uint8)).astype(np.float32)
-ca *= np.clip((H * 0.62 - yy) / 120, 0, 1)                # below the town line the plate is invented haze
-col = unpremultiply(I, S, ca)
-ov = 220
-cl, per = periodic(np.dstack([col, ca[..., None] * 255]), ov)
-L['clouds'] = save_layer(SID, 'clouds', cl[:, :, :3], cl[:, :, 3] / 255, OUT)
-
-# ---------------------------------------------------------------- town (everything in the view plate that is not sky)
-# skyline = per column, the first row (from 600 down) where the view plate leaves the fitted sky colour
-# (clouds are brighter than the sky, the hazy hills and roofs darker → darker than the sky by > 20 = land)
-d_vs = S.mean(2) - cv2.GaussianBlur(f32(P['view']), (5, 5), 0).mean(2)
-y0s = 640
-top = np.array([y0s + int(np.argmax(d_vs[y0s:, x] > 20)) for x in range(W)], np.float32)
-from scipy.ndimage import median_filter
-top = median_filter(top, 21, mode='nearest')
-HZ = int(np.median(top))
-print('skyline median', HZ, 'range', int(top.min()), int(top.max()))
-town_m = (yy >= top[None, :]).astype(np.uint8) * 255
-ta = feather(town_m, 1.2)
-L['town'] = save_layer(SID, 'town', f32(P['view']), ta, OUT)
-
-# ---------------------------------------------------------------- window (frames, wall, sill) = bare where it is not the view
-d_bv = dist(P['bare'], P['view'], 7)
-low = ((d_bv < 34) & (xx > 250)).astype(np.uint8)
-low = cv2.morphologyEx(low, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
-n, lab = cv2.connectedComponents(low)
-op = (lab == lab[600, 600]).astype(np.uint8) * 255
-op = clean_mask(op, 9, 1000, fill=True, open_=0)
-win_m = cv2.bitwise_not(op)
-wa = feather(win_m, 0.8)
-print('opening bbox', cv2.boundingRect(op))
-L['window'] = save_layer(SID, 'window', f32(P['bare']), wa, OUT)
-
-# ---------------------------------------------------------------- cat (BiRefNet on base, inside where base differs from nocat)
-cut = cv2.imread(f'work/scenes/{SID}/cut/a_base.png', cv2.IMREAD_UNCHANGED)[:, :, 3]
-d_bc = dist(P['base'], P['nocat'], 5)
-near = cv2.dilate((d_bc > 30).astype(np.uint8) * 255, np.ones((25, 25), np.uint8))
-cat_a = (f32(cut) / 255) * (near > 0)
-cat_a[cat_a < 0.03] = 0
-L['cat'] = save_layer(SID, 'cat', f32(P['base']), cat_a, OUT)
-
-# ---------------------------------------------------------------- plants (right part of the sill: nocat vs bare)
-d_nb = dist(P['nocat'], P['bare'], 5)
-nb, ng, nr = [f32(P['nocat'][:, :, i]) for i in range(3)]
-nsat = (np.maximum(np.maximum(nr, ng), nb) - np.minimum(np.minimum(nr, ng), nb)) / np.maximum(np.maximum(np.maximum(nr, ng), nb), 1)
-leafy = (ng > nb + 12) & (ng > nr - 14) & (nsat > 0.22)
-pot = (nr > 120) & (nr - nb > 55) & (nr - ng > 22)
-region = cv2.dilate(((d_nb > 38) & (xx > 560) & (yy > 1100) & (yy < 1720)).astype(np.uint8) * 255, np.ones((9, 9), np.uint8)) > 0
-pl_m = clean_mask(region & (leafy | pot), 5, 150, fill=True)
-cact = cv2.imread(f'work/scenes/{SID}/cut/a_nocat.png', cv2.IMREAD_UNCHANGED)[:, :, 3]
-pa = np.maximum(feather(pl_m, 1.0), f32(cact) / 255 * (xx > 560))
-L['plants'] = save_layer(SID, 'plants', f32(P['nocat']), pa, OUT)
-
-# ---------------------------------------------------------------- curtain (left, sheer)
-cu = (d_nb > 18) & (xx < 235)
-cu_m = clean_mask(cu, 15, 5000, fill=True)
-# a curtain hangs from the top to the bottom: per row, everything left of its right edge
-right = np.array([np.max(np.nonzero(cu_m[y])[0]) if cu_m[y].any() else 0 for y in range(H)], np.float32)
-right = np.minimum(cv2.GaussianBlur(right.reshape(-1, 1), (1, 31), 0).ravel(), 212)
-cu_m = (xx <= right[:, None]).astype(np.uint8) * 255
-A = 0.9
-ua = feather(cu_m, 3) * A
-ucol = unpremultiply(P['nocat'], P['bare'], np.maximum(ua, 0.3))
-L['curtain'] = save_layer(SID, 'curtain', ucol, ua, OUT)
-
-# ---------------------------------------------------------------- composite check + scene.json
-def comp(order):
-    c = np.zeros((H, W, 3), np.float32)
-    for n in order:
-        im = L[n]
-        if n == 'sky':
-            im = cv2.resize(im, (W * 3, H * 3))[H:2 * H, W:2 * W]
-        if n == 'clouds':
-            im = np.concatenate([im, im, im], 1)[:, :W]
-        a = im[:, :, 3:4] / 255.0
-        c = c * (1 - a) + im[:, :, :3] * a
-    return c
-order = ['sky', 'clouds', 'town', 'window', 'plants', 'cat', 'curtain']
-c = comp(order)
-cv2.imwrite(f'work/scenes/{SID}/_comp.jpg', np.hstack([c, f32(P['base'])]).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 85])
-sheet([L[n] for n in order], order, f'work/scenes/{SID}/_sheet.jpg')
-
-win = [140, 27, 824, 1786]                       # phone window inside the plate (aspect 0.4615)
-geo = {
-    'size': [W, H], 'window': win, 'horizon': HZ,
-    'layers': [
-        {'name': 'sky', 'ext': [-W, -H, 2 * W, 2 * H]},
-        {'name': 'clouds', 'ext': [-W, 0, 2 * W, H], 'period': per},
-        {'name': 'town', 'edges': ''},                         # hidden behind the window frame on every side
-        {'name': 'window', 'edges': ''},
-        {'name': 'plants', 'edges': ''},
-        {'name': 'cat', 'edges': ''},
-        {'name': 'curtain', 'edges': 'ltb'},
-    ],
-}
-json.dump(geo, open(f'web/scenes/{SID}/scene.json', 'w'), indent=1)
-print('ok', geo['horizon'], per)
+import imageio_ffmpeg as ff
+from PIL import Image
+ROOT=Path(__file__).resolve().parent.parent
+WORK=ROOT/'work/pet/cat01'
+OUT=WORK/'assets/cat'
+WEB=ROOT/'web/assets/cat'
+OUT.mkdir(parents=True,exist_ok=True)
+W,H=448,960
+FLOOR=771            # Shiba paws: H*.804 + 1.39*W*(.8325-.834)
+HEIGHT=310           # a sitting cat ~0.75x a standing Shiba (414 px): a bit above real scale so it reads on the phone
+CLIPS=['idle1','idle2','groom','lick','yawn','stretch','loaf','lie','rise','sleep','doze',
+       'blink','bunt','knead','swish','swat','pounce','chatter','trill','roll','walkout','return','charge','climb','hop']
+CLIMB_LINE=810        # frame y of the Dock's top edge in the room's crop (canvas 1.734x, offset -619 on a 900 px phone)
+FREE={'walkout','return','charge','climb','hop'}   # hop: the head leaves the top of the render at the peak (= the top of the phone)   # these leave the frame or fill it with the face
+master=WORK/'master.png'
+a0=np.asarray(Image.open(master))[...,3]
+ys,xs=np.nonzero(a0>128)
+mh,mw=a0.shape
+top,bottom,cx=ys.min()/mh,ys.max()/mh,(xs.min()+xs.max())/2/mw
+def frames(key):
+    base=WORK/'rgba'/key
+    meta=json.loads((base/'done.json').read_text())
+    if meta['master']!=hashlib.sha256(master.read_bytes()).hexdigest():raise ValueError('Mismatched master: '+key)
+    out=[]
+    size=cv2.imread(str(base/'0001.png'),cv2.IMREAD_UNCHANGED).shape[0]   # H3 render size of this clip
+    for i in range(meta['length']):
+        im=cv2.imread(str(base/f'{i:04}.png'),cv2.IMREAD_UNCHANGED)
+        if im.shape[0]!=size:   # first/last frame is the full-size master
+            im=cv2.resize(im,(size,size),interpolation=cv2.INTER_AREA)
+        c,a=im[:,:,2::-1].copy(),im[:,:,3].copy()
+        # Backdrop trapped between the front paws (the matte keeps holes < 80 px).
+        # Plate-green only: the yellow-green eyes have a strong red channel.
+        r,g,b=[c[...,k].astype(np.int16) for k in range(3)]
+        plate=(g>110)&(r<100)&(g>np.maximum(r,b)+40)
+        if plate.any():
+            a[plate]=0
+            near=cv2.dilate(np.uint8(plate),np.ones((5,5),np.uint8))>0
+            c[...,1]=np.where(near&(g>np.maximum(r,b)),np.maximum(r,b),g).astype(np.uint8)
+        n,lab,st,_=cv2.connectedComponentsWithStats(np.uint8(a>30))
+        if n>1:a[lab!=1+np.argmax(st[1:,cv2.CC_STAT_AREA])]=0
+        out.append((c,a))
+    return out
+def build(key):
+    src={'lie':'loaf','rise':'loaf'}.get(key,key)
+    seq=frames(src)
+    if key=='lie':seq=seq[:29]
+    if key=='rise':seq=seq[28:]
+    h,w=seq[0][1].shape
+    size=HEIGHT/(bottom-top)              # rendered frame edge in phone pixels
+    s=size/w
+    matrix=np.float32([[s,0,W/2-size*cx],[0,s,FLOOR-size*bottom]])
+    tmp=OUT/f'_{key}.mp4'
+    writer=ff.write_frames(str(tmp),(W*2,H),fps=16,codec='libx264',quality=None,
+        output_params=['-crf','16','-threads','2','-movflags','+faststart'])
+    writer.send(None)
+    margin=999
+    # charge: while the face fills the render, ease the lens up to a full-screen frame so its
+    # square edges fall outside the phone; feet-on-the-floor framing before and after.
+    grow=np.zeros(len(seq))
+    if key=='charge':
+        touch=np.array([max(a[:2].max(),a[-2:].max(),a[:,:2].max(),a[:,-2:].max())>128 for _,a in seq],float)
+        hit=np.flatnonzero(touch)
+        if len(hit):
+            t=np.arange(len(seq),dtype=float)
+            grow=np.clip(np.minimum((t-hit[0]+7)/6,(hit[-1]+7-t)/6),0,1)   # full zoom from 1 frame before the first touch to 1 after the last
+            grow=grow*grow*(3-2*grow)
+    # climb: H3 hides the cat behind a ledge ~5% above the floor, which would read as a cut in mid-air.
+    # Pin the lowest visible row to a smooth curve instead: while the cat is still cut by the ledge it stays
+    # exactly on the Dock's top edge (CLIMB_LINE; this also hides the ledge wobbling a few px), then it eases
+    # up to the normal floor over ~1 s. No dip-then-jump when the cat steps from the ledge onto the floor.
+    lift=np.zeros(len(seq))
+    if key=='climb':
+        hh=seq[1][1].shape[0]
+        low=np.array([(lambda r:r.max()/hh if len(r) else np.nan)(np.nonzero((a>128).any(1))[0]) for _,a in seq])
+        raw=FLOOR-size*(bottom-low)                     # where that row lands with the normal framing
+        seen=np.flatnonzero(~np.isnan(low[:-1]))
+        start=seen[0]; ledge=np.nanmedian(low[start:start+8])
+        # stay on the Dock edge until the ledge no longer cuts the cat (its feet reached the floor), else a flat cut shows in mid-air
+        leave=next(i for i in range(start,len(seq)-1) if low[i]>=bottom-.012)
+        settle=leave+10
+        # Up to `leave` the lowest row is pinned to the Dock edge; after that the offset fades out over
+        # ~0.6 s so the rendered jump plays as it is (no pinning, no fake hop on top of it).
+        for i in range(start,leave+1):
+            if not np.isnan(raw[i]):lift[i]=CLIMB_LINE-raw[i]
+        lift[:start]=lift[start]
+        t=np.arange(len(seq),dtype=float)
+        u=np.clip((t-leave)/(settle-leave),0,1); u=u*u*u*(u*(u*6-15)+10)       # smootherstep
+        lift[leave+1:]=lift[leave]*(1-u[leave+1:])
+        print('climb ledge',round(ledge,3),'leave',leave,'settle',settle,'lift',np.round(lift[start:settle+1]).astype(int).tolist(),flush=True)
+    big=H/w*1.06                                  # source frame edge = phone height (+ a little)
+    for i,(c,a) in enumerate(seq):
+        if grow[i]>0:
+            g=grow[i]; k=s+(big-s)*g
+            ox=(W/2-size*cx)*(1-g)+(W/2-k*w/2)*g; oy=(FLOOR-size*bottom)*(1-g)+(H*.46-k*w/2)*g
+            matrix=np.float32([[k,0,ox],[0,k,oy]])
+        else:matrix=np.float32([[s,0,W/2-size*cx],[0,s,FLOOR-size*bottom+lift[i]]])
+        rgba=cv2.warpAffine(np.dstack((c,a)),matrix,(W,H),flags=cv2.INTER_LINEAR)
+        c,a=rgba[:,:,:3],rgba[:,:,3]
+        y,_=np.nonzero(a>64)
+        if len(y):margin=min(margin,y.min(),H-1-y.max())
+        if key=='idle1' and i==0:
+            Image.fromarray(rgba).save(OUT/'stand.png')
+            # Tight crop for the Dock capsule on the home screen (home.js catPeek).
+            yy,xx=np.nonzero(rgba[:,:,3]>8);pad=10
+            Image.fromarray(rgba[max(0,yy.min()-pad):yy.max()+pad,max(0,xx.min()-pad):xx.max()+pad]).save(OUT/'peek.png')
+        writer.send(np.ascontiguousarray(np.hstack([c,cv2.cvtColor(a,cv2.COLOR_GRAY2RGB)])))
+    writer.close()
+    if margin<10 and key not in FREE:raise ValueError((key,margin))
+    tmp.replace(OUT/f'{key}.mp4')
+    print(key,len(seq),'margin',margin,flush=True)
+def sheet():
+    rows=[]
+    for key in [k for k in CLIPS if (OUT/f'{k}.mp4').exists()]:
+        stream=ff.read_frames(str(OUT/f'{key}.mp4'));meta=next(stream)
+        fr=[np.frombuffer(r,np.uint8).reshape(H,W*2,3) for r in stream]
+        cells=[]
+        for f in [fr[j] for j in np.linspace(0,len(fr)-1,7).round().astype(int)]:
+            c=f[:,:W].astype(np.float32);a=f[:,W:,:1].astype(np.float32)/255
+            im=np.uint8(c*a+np.array([32,72,116])*(1-a))
+            cells.append(cv2.resize(im,(112,240),interpolation=cv2.INTER_AREA))
+        row=np.hstack(cells)[:,:,::-1].copy()
+        cv2.putText(row,key,(4,16),0,.5,(255,255,255),1,cv2.LINE_AA)
+        rows.append(row)
+    cv2.imwrite(str(WORK/'review.jpg'),np.vstack(rows))
+if __name__=='__main__':
+    cv2.setNumThreads(1)
+    for key in CLIPS:
+        if key in ('climb','hop') and not (WORK/'rgba'/key/'done.json').exists():continue   # newest clips, may still be rendering
+        build(key)
+    sheet()
+    if '--install' in sys.argv:
+        WEB.mkdir(parents=True,exist_ok=True)
+        for f in OUT.iterdir():
+            if not f.name.startswith('_'):shutil.copy2(f,WEB/f.name)
+        print('Installed',len(list(WEB.iterdir())))

@@ -2,13 +2,18 @@ import { makeFall } from './petfall.js';
 
 // All timings are relative to decoded video time. Only the normal contact
 // response samples silhouettes. Larger actions have their own impact cues.
-const cues = { dash: 38/28, hype1: 1.52, anger2: .62, anger1: .85, bite: .16, love: .32 };
-const duration = key => key==='dash' ? 4.94 : 2.66;
+// Charges knock the icons out of the way first (cue), then hit the glass `lead` seconds later.
+// swat / charge are the cat's: it bats the icons off the screen, or runs through them at the lens.
+const lead = { dash: 16/28, charge: .6 };
+const cues = { dash: 22/28, hype1: 1.52, anger2: .62, anger1: .85, bite: .16, love: .32, swat: .95, charge: .95 };
+const duration = key => key==='dash' ? 4.94+lead.dash : key==='charge' ? 4.2 : 2.66;
 export function iconMotion(panel, movie) {
-  const buttons = [...panel.querySelectorAll('.petActions button')];
+  // The icons it pushes around: the room's own grid, or the real home-screen icons when the pet walks onto the desktop.
+  const own = [...panel.querySelectorAll('.petActions button')];
+  let buttons = own, layer = panel.querySelector('.petActions');
   const jobs = [];
   let fall=null, started=false, previous=null, last=0;
-  const springs=buttons.map(()=>({x:0,y:0,vx:0,vy:0}));
+  let springs=buttons.map(()=>({x:0,y:0,vx:0,vy:0}));
   function reset() {
     fall?.dispose();
     fall=null;
@@ -31,29 +36,31 @@ export function iconMotion(panel, movie) {
       job.pause();
       jobs.push(job);
     };
-    if (key==='dash') {
-      const source=at(.405,.59);
-      fall=makeFall(panel,buttons,source,true);
+    if (key==='dash'||key==='charge') {
+      // The body ploughs through the icon layer, then the nose meets the glass.
+      const source=key==='dash' ? at(.42,.64) : at(.5,.62), glass=key==='dash' ? at(.405,.59) : at(.5,.55);
+      fall=makeFall(panel,buttons,source,true,lead[key]);
       const box=panel.getBoundingClientRect();
       const ripple=panel.querySelector('.petRipple');
-      ripple.style.left=source.x-box.left+'px';
-      ripple.style.top=source.y-box.top+'px';
+      ripple.style.left=glass.x-box.left+'px';
+      ripple.style.top=glass.y-box.top+'px';
       // One pressure wave, followed by a small damped recoil of the glass.
       const ring=ripple.animate([
         {transform:'translate(-50%,-50%) scale(.08)',opacity:0},
         {transform:'translate(-50%,-50%) scale(.44,.32)',opacity:.92,offset:.18},
         {transform:'translate(-50%,-50%) scale(1.82,1.58)',opacity:0}
-      ],{duration:430,fill:'both',easing:'ease-out'});
-      const bump=panel.querySelector('.petActions').animate([
+      ],{duration:430,delay:lead[key]*1000,fill:'both',easing:'ease-out'});
+      const bump=layer.animate([
         {translate:'none'}, {translate:'0 5px'}, {translate:'-3px -3px'},
         {translate:'2px 1px'}, {translate:'none'}
-      ],{duration:260,composite:'add'});
+      ],{duration:260,delay:lead[key]*1000,composite:'add'});
       ring.pause(); bump.pause(); jobs.push(ring,bump);
-    } else if (key==='hype1'||key==='anger1') {
-      fall=makeFall(panel,buttons,key==='hype1'?at(.41,.77):at(.31,.49));
+    } else if (key==='hype1'||key==='anger1'||key==='swat') {
+      fall=makeFall(panel,buttons,key==='hype1'?at(.41,.77):key==='swat'?at(.47,.72):at(.31,.49));
     } else if (key==='bite'||key==='love') {
       const eating=key==='bite';
       const index=buttons.findIndex(b=>b.dataset.toy===(eating?'snack':'love'));
+      if(index<0)return;
       const r=rects[index], target=eating?at(.201,.402):at(.29,.47);
       const dx=target.x-r.left-r.width/2, dy=target.y-r.top-r.height/2;
       const frames=[];
@@ -128,6 +135,13 @@ export function iconMotion(panel, movie) {
 
   return {
     clear(){reset();started=false;},
+    // list: buttons containing an <svg>; container: what shakes when the glass is hit. No list = the room's own grid.
+    setIcons(list, container){
+      reset(); started=false;
+      buttons = list?.length ? list : own;
+      layer = list?.length ? container : panel.querySelector('.petActions');
+      springs = buttons.map(()=>({x:0,y:0,vx:0,vy:0}));
+    },
     advance(key,time) {
       if (!started) return;
       const elapsed=time-cues[key];

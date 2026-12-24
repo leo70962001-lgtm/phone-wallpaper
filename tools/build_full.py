@@ -11,7 +11,7 @@ W,H=448,960
 def ear_cap(color,alpha):
     # Extend a cropped ear along its outer contour, tapering the adjacent fur
     # to a rounded tip. The original studio framing below row zero is unchanged.
-    pad=42
+    pad=round(42*alpha.shape[1]/384)      # tuned on 384 px frames
     rgba=np.pad(np.dstack((color,alpha)),((pad,0),(0,0),(0,0)))
     cut=np.flatnonzero(alpha[0]>128)
     if cut.size<4: return rgba

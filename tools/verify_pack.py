@@ -15,7 +15,7 @@ def verify():
         frames+=len(files)
         meta=json.loads((WORK/key/'done.json').read_text())
         assert meta['fur_fix']==1,key
-        size=448 if key=='hype1' else 384
+        size=pixels(files[1]).shape[0]                    # 384 或 --size 重算的大小
         start=end=np.asarray(master.resize((size,size),Image.Resampling.LANCZOS))
         if key=='return':start=np.zeros_like(start)
         if key=='walkout':end=np.zeros_like(start)

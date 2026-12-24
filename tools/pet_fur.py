@@ -17,7 +17,7 @@ def restore_fur(key,i,c,a,raw):
     for j in np.flatnonzero(eligible):
         x,y,dx,dy,area=stats[j]
         face=close or prone and x+dx*.5<w*.47 and y+dy*.5<h*.81
-        if not face and (area>450 or plate[j]>.36*area or y>h*.62):eligible[j]=False
+        if not face and (area>450*(h/384)**2 or plate[j]>.36*area or y>h*.62):eligible[j]=False
     if eligible.any():
         repair=cv2.dilate(np.uint8(eligible[lab]),cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(9,9)))>0
         repair &= (solid>0)|eligible[lab]

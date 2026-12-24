@@ -45,14 +45,15 @@ def separate(rgb, *, closeup=False, stride=False, plate=None):
     # Reject VP9 noise and disconnected flecks, but retain isolated paws at the frame boundary.
     mask = (smooth >= 11).astype(np.uint8)
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
-    keep = stats[:, cv2.CC_STAT_AREA] >= 100
+    area = (rgb.shape[0] / 384) ** 2            # thresholds were tuned on 384 px frames
+    keep = stats[:, cv2.CC_STAT_AREA] >= 100 * area
     keep[0] = False
     mask = keep[labels].astype(np.uint8)
     if not mask.any():
         return np.zeros_like(rgb), np.zeros(mask.shape, np.float32)
     # Only fill tiny enclosed gaps. Do not bridge legs, curled tails or armpits.
     _, holes, sizes, _ = cv2.connectedComponentsWithStats(1-mask)
-    fill = sizes[:, cv2.CC_STAT_AREA] < 80
+    fill = sizes[:, cv2.CC_STAT_AREA] < 80 * area
     fill[0] = False
     mask[fill[holes]] = 1
     if not closeup or stride:
@@ -60,7 +61,7 @@ def separate(rgb, *, closeup=False, stride=False, plate=None):
     # Protect small enclosed white-fur highlights, without sealing wide gaps
     # between legs or the open space under the muzzle.
     n,holes,stats,_=cv2.connectedComponentsWithStats(1-mask)
-    small=stats[:,cv2.CC_STAT_AREA]<=24
+    small=stats[:,cv2.CC_STAT_AREA]<=24*area
     small[0]=False
     small[np.unique(np.r_[holes[0],holes[-1],holes[:,0],holes[:,-1]])]=False
     protected=small[holes]

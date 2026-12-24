@@ -1,6 +1,6 @@
 // Coordinates and forces scale with the viewport. World time follows the clip,
 // including pauses and dropped frames. Only the falling icons join this world.
-export function makeFall(panel, buttons, source, burst=false) {
+export function makeFall(panel, buttons, source, burst=false, lead=0) {
   const {Engine, Bodies, Body, Composite} = window.Matter;
   const world=Engine.create({positionIterations:9, velocityIterations:7});
   const bounds=panel.getBoundingClientRect();
@@ -24,7 +24,8 @@ export function makeFall(panel, buttons, source, burst=false) {
     const dist=Math.hypot(x-originX,y-originY);
     const delay=burst ? Math.max(0,dist-size*.85)/height*.17 : dist/height*.26;
     // After the slide, let the top row clear the dock first as the dog walks back.
-    const returnAt=burst ? 4.045+.36*y/height : 1.64+delay;
+    // lead: the glass impact comes this much later than the knock, so the dog walks back later too.
+    const returnAt=burst ? 4.045+lead+.36*y/height : 1.64+delay;
     return {button,body,x,y,size,delay,returnAt,started:false,returning:false};
   });
   const step=1/120;

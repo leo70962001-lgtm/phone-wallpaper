@@ -7,10 +7,15 @@ ROOT=WORK/'pack01'
 BASE=ROOT/'comfy'
 INPUT=BASE/'input'
 INPUT.mkdir(parents=True,exist_ok=True)
-selected=[k for k in sys.argv[2:] if k!="--fresh"]
+selected=[k for k in sys.argv[2:] if not k.startswith("--")]
 fresh="--fresh" in sys.argv[2:]
+# --size=576：柴犬畫面在手機上約 620 px 寬，384 會糊；hype1 需要比較寬的畫面，照比例放大（384→448）。
+SIZE=next((int(a[7:]) for a in sys.argv[2:] if a.startswith("--size=")),384)
+WIDE=SIZE*448//384//32*32
 paths=ROOT/'paths.yaml'
-paths.write_text('shared:\n  base_path: '+(Path.home()/'ComfyUI-Shared/models').as_posix()+'\n'+''.join(f'  {k}: {k}\n' for k in ['diffusion_models','loras','text_encoders','vae']),encoding='utf8')
+models=Path.home()/'ComfyUI-Shared/models'
+if not models.exists():models=Path('D:/ComfyUI/models')   # 這台：MiniMax H3 放在 D 槽
+paths.write_text('shared:\n  base_path: '+models.as_posix()+'\n'+''.join(f'  {k}: {k}\n' for k in ['diffusion_models','loras','text_encoders','vae']),encoding='utf8')
 sys.path.insert(0,str(Path(sys.argv[1]).resolve()))
 sys.argv=[sys.argv[0],'--base-directory',str(BASE),'--disable-all-custom-nodes','--disable-partner-nodes','--disable-auto-launch','--extra-model-paths-config',str(paths)]
 import main, nodes, execution, server
@@ -40,7 +45,7 @@ def matte(rgb,key='',i=0):
 master=ROOT/'master.png'
 matte(np.array(Image.open(HERE/'shiba-full.png').convert('RGB'))).save(master)
 blank=ROOT/'empty.png'
-Image.new('RGBA',(384,384)).save(blank)
+Image.new('RGBA',(SIZE,SIZE)).save(blank)
 def frame(k,i):return ROOT/'rgba'/k/f'{i:04}.png'
 def condition(g,node,path,size):
     fn=node+'-'+digest(path)[:18]+f'-{size}.png'
@@ -51,7 +56,7 @@ def condition(g,node,path,size):
     g[node+'-rgb']={'class_type':'ImageCompositeMasked','inputs':{'destination':['plate',0],'source':[node,0],'mask':[node+'-alpha',0],'x':0,'y':0,'resize_source':False}}
     return [node+'-rgb',0]
 def render(key,seed):
-    size=448 if key=='hype1' else 384
+    size=WIDE if key=='hype1' else SIZE
     length={'bonk':22,'tilt':39}.get(key,56)
     first=last=master
     if key=='return':first=blank
@@ -74,9 +79,9 @@ def render(key,seed):
     pid=str(uuid.uuid4())
     ok,err,outs,errors=loop.run_until_complete(execution.validate_prompt(pid,g,None))
     if not ok:raise RuntimeError((err,errors))
-    runner.execute(g,pid,{},outs)
-    if not runner.success:raise RuntimeError(runner.status_messages[-1])
-    files=runner.history_result['outputs']['save']['images']
+    run=runner.execute(g,pid,{},outs) or runner      # ComfyUI ≥ 0.4x 回傳 PromptRun；舊版結果掛在 runner 上
+    if not run.success:raise RuntimeError(run.status_messages[-1])
+    files=run.history_result['outputs']['save']['images']
     assert len(files)==length,len(files)
     for i,f in enumerate(files):
         raw=BASE/'output'/f['subfolder']/f['filename']

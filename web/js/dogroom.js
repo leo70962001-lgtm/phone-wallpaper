@@ -4,6 +4,7 @@ import { createPetLens } from './petlens.js';
 import { setupGlass } from './petglass.js';
 import { apps, dock, setAppTime } from './peticons.js';
 import { iconMotion } from './petmotion.js';
+import { CAT } from './petcat.js';
 // 直式原片只在進入互動頁時載入。桌面的透明圖集保留原本的播放位置。
 const choices = {
   curious: '歪頭聽你說', cheeky: '吐舌頭',
@@ -21,8 +22,18 @@ const toys = {
   moon: ['哄睡', 'sorrow1', '晚安，休息一下', '<path fill="#b6a5ff" d="M20 16A10 10 0 0 1 8 3a10 10 0 1 0 12 13Z"/><path fill="#ffd979" d="m17 2 1.3 3.7L22 7l-3.7 1.3L17 12l-1.3-3.7L12 7l3.7-1.3Z"/>'],
   walk: ['繞一圈', 'lap', '出門散步囉'],
 };
-const base = './assets/play/', version = new URL(import.meta.url).search;
+const version = new URL(import.meta.url).search;
+const SHIBA = {
+  id: 'shiba', name: '柴犬', base: './assets/play/', moods, toys, map: {},
+  rest: 'sorrow1', loopRest: 'pant', symmetricRest: true,
+  restLabels: { pant: '休息一下', doze: '打個哈欠', listen: '聽到聲音了' },
+  calm: 'idle1', wakeTo: 'joy2', tap5: 'hype1',  // 狗越摸越興奮；生氣的是貓
+  sustained: new Set(['fun1','fun2','beg','idle2','howl','curious','joy2','sorrow2']),
+  idle: chooseIdle, restSteps: restSequence,
+};
+const PETS = { shiba: SHIBA, cat: CAT };
 export function createDogRoom(phone, onChange, toggleFace) {
+  let pet = SHIBA, base = pet.base;
   const panel = document.createElement('dialog');
   panel.id = 'dogRoom';
   panel.setAttribute('aria-label', '柴犬互動頁');
@@ -180,14 +191,13 @@ export function createDogRoom(phone, onChange, toggleFace) {
     frameId = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(render) : requestAnimationFrame(render);
   }
   const walk = panel.querySelector('[data-toy="walk"]');
-  let historyKeys = [], effect, away = false;
+  let historyKeys = [], effect, away = false, awayTimer = 0;
   let current, taps, paused, sequence = 0;
-  let rest=null, pose=null, pending=null, automaticClip=false, linked=false;
-  const sustained=new Set(['fun1','fun2','beg','idle2','howl','curious','joy2','sorrow2']);
+  let rest=null, pose=null, pending=null, automaticClip=false, linked=false, cue=null;
   function nextIdle(){
     const follow=!linked && Math.random()<.57;
     linked=follow;
-    play(reduced.matches ? 'idle1' : chooseIdle(historyKeys,new Date(),Math.random,follow), null, true);
+    play(reduced.matches ? pet.calm : pet.idle(historyKeys,new Date(),Math.random,follow), null, true);
   }
   function releasePose(next){
     pending=next;
@@ -209,8 +219,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
   function restStep(){
     const step=rest.step=rest.steps.shift();
     if(!step){rise();return;}
-    const labels={pant:'休息一下',doze:'打個哈欠',listen:'聽到聲音了'};
-    segment(step,rest.manual?'點我起來':labels[step],rest.manual);
+    segment(step,rest.manual?'點我起來':pet.restLabels[step],rest.manual);
   }
   function rise(){
     rest.phase='up';
@@ -228,7 +237,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
     if(!Number.isFinite(end)||t<.08||t>end-.08){rise();return;}
     rest.phase='settle';
     video.loop=false;
-    if(rest.step==='pant' && t<end/2) video.currentTime=end-t;
+    if(pet.symmetricRest && rest.step===pet.loopRest && t<end/2) video.currentTime=end-t;
     video.playbackRate=1.35;
     if(paused){pauseState(false);resume();}
   }
@@ -248,18 +257,18 @@ export function createDogRoom(phone, onChange, toggleFace) {
   }
   function play(key, toy, automatic = false) {
     if(rest){
-      wake(key==='sorrow1' ? ()=>play('idle1') : ()=>play(key,toy,automatic));
+      wake(key===pet.rest ? ()=>play(pet.calm) : ()=>play(key,toy,automatic));
       return;
     }
     if(!automatic && !reduced.matches){
       linked=false;
       const next=()=>play(key,toy);
-      next.returnOnly=key==='return';
+      next.returnOnly=key==='return'||key==='climb';
       if(pose){
         releasePose(!automaticClip && key===current && !toy ? nextIdle : next);
         return;
       }
-      if(away && key!=='return'){
+      if(away && key!=='return' && key!=='climb'){
         pending=next;
         play('return','walk');
         return;
@@ -273,6 +282,8 @@ export function createDogRoom(phone, onChange, toggleFace) {
       }
     }
     if(!away)pending=null;
+    clearTimeout(awayTimer);
+    if(!automatic)pet.noteUser?.();
     automaticClip=automatic;
     sequence++;
     effect?.cancel();
@@ -286,30 +297,34 @@ export function createDogRoom(phone, onChange, toggleFace) {
     front.hidden=!frontPass;
     bitten=false;
 
+    // 進場的片段從空畫面開始：先拿掉站姿底圖，否則影片第一格解出來前，會在正中間閃一下站著的牠。
+    if (key === 'return' || key === 'climb') movie.style.backgroundImage = 'none';
     away = false;
     pause.disabled = false;
     movie.hidden = false;
-    field.setAttribute('aria-label', key === 'walkout' ? '叫柴犬回來' : '摸摸柴犬，隨機互動');
-    walk.title = key === 'walkout' ? '叫回來' : key==='lap' ? '走出去' : '繞一圈';
+    field.setAttribute('aria-label', key === 'walkout' ? '叫'+pet.name+'回來' : '摸摸'+pet.name+'，隨機互動');
+    walk.title = pet!==SHIBA ? pet.toys.walk[0] : key === 'walkout' ? '叫回來' : key==='lap' ? '走出去' : '繞一圈';
     walk.setAttribute('aria-label', 'Maps，' + walk.title);
     historyKeys = [...historyKeys.slice(-8), key];
     for (const b of buttons) {
       const clip=b.dataset.clip;
-      b.setAttribute('aria-pressed',String(!toy && !automatic && (clip===key || expressions[clip]===key)));
+      b.setAttribute('aria-pressed',String(!toy && !automatic && (clipFor(clip)===key || (pet===SHIBA && expressions[clip]===key))));
     }
     for (const b of panel.querySelectorAll('[data-toy]')) b.setAttribute('aria-pressed', String(b.dataset.toy === toy));
-    status.textContent = key === 'return' ? '回來囉！' : key==='walkout' ? '出門散步囉' : key==='lap' ? '繞一圈' : toy ? toys[toy][2] : moods[key];
-    if(key==='sorrow1' && !reduced.matches){
+    status.textContent = key === 'return' ? '回來囉！' : key==='walkout' ? '出門散步囉' : key==='lap' ? '繞一圈' : toy ? pet.toys[toy][2] : pet.moods[key];
+    // A petting reaction keeps its own words even if it waited for the previous move.
+    if(cue){ if(cue.key===key && !toy) status.textContent=cue.text; cue=null; }
+    if(key===pet.rest && !reduced.matches){
       rest={phase:'down',manual:!automatic,next:null};
-      field.setAttribute('aria-label','叫柴犬起來');
-      segment('lie','趴下休息');
+      field.setAttribute('aria-label','叫'+pet.name+'起來');
+      segment('lie',pet===SHIBA?'趴下休息':pet.moods[key]);
       if(toy==='moon')toss(toy);
       return;
     }
-    if(!toy && sustained.has(key) && !reduced.matches && (!automatic || Math.random()<.74)){
+    if(!toy && pet.sustained.has(key) && !reduced.matches && (!automatic || Math.random()<.74)){
       pose={phase:'in',cycles:automatic?(Math.random()<.24?2:1):Infinity,rate:.96+Math.random()*.08};
       field.setAttribute('aria-label','結束動作');
-      segment(key+'-in',moods[key]);
+      segment(key+'-in',pet.moods[key]);
       video.playbackRate=pose.rate;
       return;
     }
@@ -318,7 +333,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
     video.playbackRate=automatic && !reduced.matches && key!=='lap' ? .93+Math.random()*.14 : 1;
     if(key==='dash' && !reduced.matches)video.playbackRate=1.8;
     pauseState(automatic && reduced.matches);
-    if(toy && !reduced.matches && toy==='ball') toss(toy);
+    if(toy && !reduced.matches && (toy==='ball' || (toy==='walk' && pet!==SHIBA))) toss(toy);
     if (!paused && !document.hidden) resume();
   }
   video.onended = () => {
@@ -328,11 +343,11 @@ export function createDogRoom(phone, onChange, toggleFace) {
       if(pose.phase!=='out'){
         if(pose.cycles>0){
           pose.phase='hold';
-          segment(current+'-hold',automaticClip?moods[current]:'點我繼續',!automaticClip);
+          segment(current+'-hold',automaticClip?pet.moods[current]:'點我繼續',!automaticClip);
           video.playbackRate=pose.rate;
         }else{
           pose.phase='out';
-          segment(current+'-out',moods[current]);
+          segment(current+'-out',pet.moods[current]);
           video.playbackRate=pending?1.2:pose.rate;
         }
         return;
@@ -343,7 +358,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
       if(rest.phase==='down'){
         if(rest.next){rise();return;}
         rest.phase='rest';
-        rest.steps=rest.manual?['pant']:restSequence();
+        rest.steps=rest.manual?[pet.loopRest]:pet.restSteps();
         restStep();
         return;
       }
@@ -354,23 +369,20 @@ export function createDogRoom(phone, onChange, toggleFace) {
       if(next){next();return;}
     }
     if (current === 'walkout') {
-      away = true;
-      movie.hidden = true;
-      lens(null);
-      pause.disabled = true;
+      goneOut();
       if(pending){
         if(pending.returnOnly) pending=null;
         play('return','walk');
         return;
       }
-      status.textContent = '點一下，叫我回來';
       return;
     }
     if(pending){
       const next=pending;
       pending=null;
       next();
-    }else nextIdle();
+    }else if(pet.after?.[current]) play(pet.after[current], null, true);   // 接著演：貓爬上來之後跳一下
+    else nextIdle();
   };
   pause.onclick = () => {
     pauseState(!paused);
@@ -381,26 +393,37 @@ export function createDogRoom(phone, onChange, toggleFace) {
     if (!panel.open) return;
     if (document.hidden) video.pause(); else if (!paused && !away) resume();
   });
-  for (const b of buttons) {
-    const clip=b.dataset.clip, expression=expressions[clip];
-    if (expression) {
-      b.title=moods[expression]+' / '+moods[clip];
+  // 圖示固定是同一組；貓咪的時候換成 pet.map 對應的動作。
+  function clipFor(clip){ return pet.map[clip] ?? clip; }
+  function labelButtons(){
+    for (const b of buttons) {
+      const clip=b.dataset.clip, expression=pet===SHIBA && expressions[clip];
+      b.title=expression ? moods[expression]+' / '+moods[clip] : pet.moods[clipFor(clip)] ?? '';
       b.setAttribute('aria-label',apps[clip][0]+'，'+b.title);
     }
+    for (const b of panel.querySelectorAll('[data-toy]')) {
+      b.title=pet.toys[b.dataset.toy][0];
+      b.setAttribute('aria-label',apps[b.dataset.toy][0]+'，'+b.title);
+    }
+  }
+  for (const b of buttons) {
+    const clip=b.dataset.clip;
     let alternate=false;
     b.onclick = () => {
       taps = [];
+      const expression=pet===SHIBA && expressions[clip];
       if (expression) alternate=!alternate;
-      play(alternate ? expression : clip);
+      play(expression && alternate ? expression : clipFor(clip));
     };
   }
   for (const b of panel.querySelectorAll('[data-toy]')) b.onclick = () => {
     const toy = b.dataset.toy;
     taps = [];
     if(rest){
-      wake(toy==='moon' ? ()=>play('idle1') : ()=>b.click());
+      wake(toy==='moon' ? ()=>play(pet.calm) : ()=>b.click());
       return;
     }
+    if (pet!==SHIBA) { play(pet.toys[toy][1], toy); return; }
     if (toy === 'walk') {
       play(current==='walkout' ? 'return' : current==='lap'||reduced.matches ? 'walkout' : 'lap', toy);
       return;
@@ -412,26 +435,28 @@ export function createDogRoom(phone, onChange, toggleFace) {
     const icon = document.createElementNS('http://www.w3.org/2000/svg','svg');
     icon.setAttribute('viewBox','0 0 24 24');
     icon.setAttribute('aria-hidden','true');
-    icon.innerHTML = toys[toy][3];
+    icon.innerHTML = pet.toys[toy]?.[3] ?? toys[toy][3];
     icon.classList.add('petEffect'); panel.appendChild(icon);
     const r = b.getBoundingClientRect(), p = panel.getBoundingClientRect();
-    const path = toy === 'ball' ? [[.65,.32],[.35,.7],[.2,.43],[.08,.67]] :
-      [[.72,.43],[.8,.2]];
+    // Cat wand: twitch low like prey. Bird: flit past the top of the window.
+    const path = toy === 'ball' ? (pet===SHIBA ? [[.65,.32],[.35,.7],[.2,.43],[.08,.67]] : [[.6,.62],[.42,.7],[.5,.66],[.46,.72]]) :
+      toy === 'walk' ? [[.75,.18],[.45,.1],[.15,.2],[-.1,.08]] : [[.72,.43],[.8,.2]];
     const points = [[(r.left + r.width/2 - p.left)/p.width, (r.top + r.height/2 - p.top)/p.height], ...path];
     effect = icon.animate(points.map(([x,y], i) => ({ left: x*100+'%', top: y*100+'%',
       opacity: i === points.length-1 ? 0 : 1, transform: `translate(-50%,-50%) rotate(${toy === 'ball' ? 170*i : -14*i}deg)` })),
-      { duration: toy === 'ball' ? 1800 : 1300, easing: 'ease-out' });
+      { duration: toy === 'ball' || toy === 'walk' ? 1800 : 1300, easing: 'ease-out' });
     effect.onfinish = effect.oncancel = () => icon.remove();
   };
-  const glass = setupGlass(panel, () => { taps = []; play('meh1'); });
+  const glass = setupGlass(panel, () => { taps = []; play(clipFor('meh1')); });
   // Both pages share the same movie, rest state and face tracking.
   let wallOnly=false, swipe=null, suppressClick=false;
   function page(plain){
+    if(plain)resetZoom(false);
     wallOnly=plain;
     panel.classList.remove('dragPage');
     panel.style.removeProperty('--drag-page');
     panel.classList.toggle('wallOnly',plain);
-    panel.setAttribute('aria-label',plain?'柴犬桌布，向左滑回圖示頁':'柴犬互動頁，向右滑看桌布');
+    panel.setAttribute('aria-label',pet.name+(plain?'桌布，向左滑回圖示頁':'互動頁，向右滑看桌布'));
     const hidden=plain || grid.inert;
     viewButton.lastChild.textContent=hidden?'顯示':'隱藏';
     viewButton.setAttribute('aria-label',hidden?'顯示圖示':'隱藏圖示');
@@ -442,12 +467,12 @@ export function createDogRoom(phone, onChange, toggleFace) {
     } else lens();
   }
   panel.addEventListener('pointerdown',e=>{
-    if(glass.open || !e.isPrimary || e.button!==0)return;
+    if(glass.open || desk || !e.isPrimary || e.button!==0 || zoom.s>1 || pinch)return;
     suppressClick=false;
     swipe={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp};
   });
   panel.addEventListener('pointermove',e=>{
-    if(!swipe||swipe.id!==e.pointerId)return;
+    if(!swipe||swipe.id!==e.pointerId||pinch)return;
     const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;
     if(!swipe.drag){
       if(Math.abs(dy)>10 && Math.abs(dy)>Math.abs(dx)){swipe=null;return;}
@@ -476,6 +501,99 @@ export function createDogRoom(phone, onChange, toggleFace) {
     page(change?dx>0:wallOnly);
   }
   for(const type of ['pointerup','pointercancel','lostpointercapture'])panel.addEventListener(type,finishSwipe);
+  // Pinch (or wheel) to zoom into the pet, drag to look around while zoomed,
+  // double-tap to zoom in at that spot or back out. Both movie canvases move together.
+  const movies=[...panel.querySelectorAll('.petMovie')];
+  const zoom={s:1,x:0,y:0}, touches=new Map();
+  let pinch=null, pan=null, lastTap=null;
+  function applyZoom(animate){
+    for(const m of movies){
+      m.style.transformOrigin='0 0';
+      m.style.transition=animate?'transform .32s cubic-bezier(.2,.9,.3,1)':'none';
+      m.style.transform=zoom.s>1?`translate(${zoom.x}px,${zoom.y}px) scale(${zoom.s})`:'';
+    }
+    panel.classList.toggle('zoomed',zoom.s>1);
+  }
+  function clampZoom(snap){
+    zoom.s=Math.min(4,Math.max(1,zoom.s));
+    if(snap && zoom.s<1.06)zoom.s=1;
+    const m=movies[0];
+    zoom.x=Math.min(0,Math.max(-(zoom.s-1)*m.offsetWidth,zoom.x));
+    zoom.y=Math.min(0,Math.max(-(zoom.s-1)*m.offsetHeight,zoom.y));
+  }
+  function local(e){            // pointer in the panel's own (unscaled) pixels
+    const r=panel.getBoundingClientRect(), k=r.width/panel.offsetWidth||1;
+    return {x:(e.clientX-r.left)/k, y:(e.clientY-r.top)/k};
+  }
+  function zoomAt(f,scale,from=zoom,f0=f){
+    // Keep the point of the pet that was under f0 under f.
+    const m=movies[0], ox=m.offsetLeft, oy=m.offsetTop;
+    const px=(f0.x-ox-from.x)/from.s, py=(f0.y-oy-from.y)/from.s;
+    zoom.s=Math.min(4,Math.max(1,scale));
+    zoom.x=f.x-ox-zoom.s*px; zoom.y=f.y-oy-zoom.s*py;
+  }
+  function resetZoom(animate=true){ zoom.s=1; zoom.x=zoom.y=0; pinch=pan=null; touches.clear(); applyZoom(animate); }
+  function startPinch(){
+    const [a,b]=[...touches.values()];
+    pinch={from:{...zoom}, f0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}, d0:Math.hypot(a.x-b.x,a.y-b.y)||1};
+    pan=null;
+  }
+  panel.addEventListener('pointerdown',e=>{
+    // 在桌面上不縮放：連點是摸牠／連點三下叫回圓環，不是雙擊放大。
+    if(glass.open || wallOnly || desk || e.button!==0)return;
+    touches.set(e.pointerId,local(e));
+    if(touches.size===2){
+      // A second finger turns any page swipe into a pinch.
+      if(swipe?.drag)page(wallOnly);
+      swipe=null; suppressClick=true; startPinch();
+      try{panel.setPointerCapture(e.pointerId);}catch(err){}
+    }else if(touches.size===1 && zoom.s>1){
+      pan={id:e.pointerId, from:{...zoom}, at:local(e), moved:false};
+    }
+  });
+  panel.addEventListener('pointermove',e=>{
+    if(!touches.has(e.pointerId))return;
+    touches.set(e.pointerId,local(e));
+    if(pinch && touches.size>=2){
+      const [a,b]=[...touches.values()];
+      zoomAt({x:(a.x+b.x)/2,y:(a.y+b.y)/2}, pinch.from.s*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d0, pinch.from, pinch.f0);
+      clampZoom(false); applyZoom(false);
+    }else if(pan && pan.id===e.pointerId){
+      const p=local(e), dx=p.x-pan.at.x, dy=p.y-pan.at.y;
+      if(!pan.moved && Math.hypot(dx,dy)<7)return;
+      if(!pan.moved){ pan.moved=true; suppressClick=true; try{panel.setPointerCapture(e.pointerId);}catch(err){} }
+      zoom.x=pan.from.x+dx; zoom.y=pan.from.y+dy;
+      clampZoom(false); applyZoom(false);
+    }
+  });
+  function endTouch(e){
+    if(!touches.has(e.pointerId))return;
+    const p=touches.get(e.pointerId);
+    touches.delete(e.pointerId);
+    if(pinch){
+      if(touches.size<2){
+        pinch=null; clampZoom(true); applyZoom(true);
+        const [rest]=[...touches.entries()];
+        if(rest && zoom.s>1)pan={id:rest[0], from:{...zoom}, at:rest[1], moved:true};
+      }
+      lastTap=null; return;
+    }
+    const moved=pan?.moved; pan=null;
+    if(moved || e.type!=='pointerup'){ lastTap=null; return; }
+    // Double-tap: zoom in where tapped, or back out.
+    const now=e.timeStamp;
+    if(lastTap && now-lastTap.t<320 && Math.hypot(p.x-lastTap.x,p.y-lastTap.y)<40){
+      lastTap=null; suppressClick=true;
+      if(zoom.s>1)resetZoom(); else { zoomAt(p,2.2); clampZoom(true); applyZoom(true); }
+    }else lastTap={t:now,x:p.x,y:p.y};
+  }
+  for(const type of ['pointerup','pointercancel'])panel.addEventListener(type,endTouch);
+  panel.addEventListener('wheel',e=>{
+    if(glass.open || wallOnly || desk)return;
+    e.preventDefault();
+    zoomAt(local(e), zoom.s*Math.exp(-e.deltaY*.0015));
+    clampZoom(true); applyZoom(false);
+  },{passive:false});
   panel.addEventListener('click',e=>{
     if(!suppressClick||!e.detail)return;
     suppressClick=false;
@@ -491,24 +609,49 @@ export function createDogRoom(phone, onChange, toggleFace) {
   glass.addEventListener('input', () => lens());
   glass.querySelector('.restore').addEventListener('click', () => lens());
   field.onclick = e => {
+    // 在桌面上連點三下（1.4 秒內）：牠縮回圓環，畫面回到原本的桌面。
+    if (desk) {
+      deskTaps = [...deskTaps.filter(t => e.timeStamp - t < 1400), e.timeStamp];
+      if (deskTaps.length >= 3) { deskTaps = []; status.textContent = '回圓環囉'; leave(); return; }
+    }
     if(pose){releasePose(nextIdle);return;}
-    if(rest){wake(()=>play('idle1'));return;}
-    if (current === 'walkout') { play('return', 'walk'); return; }
+    if(rest){
+      // A cat sleeps through the first touch: only an ear twitches.
+      if(pet.deepSleep && rest.phase==='rest' && !rest.nudged){
+        rest.nudged=true;
+        status.textContent='耳朵動了一下…再點一次';
+        setTimeout(()=>{ if(rest) rest.nudged=false; },3000);
+        return;
+      }
+      wake(()=>play(pet.calm));return;
+    }
+    if (current === 'walkout') {
+      if (pet.answersCall && !pet.answersCall()) { status.textContent = '叫了，牠聽到了，但不想理你'; return; }
+      { const k = pet.backClip?.() ?? 'return'; play(k, k === 'return' ? 'walk' : null); } return;
+    }
     const now = performance.now();
     taps = taps.filter(t => now - t < 4000);
     taps.push(now);
+    // Cats tolerate only so much petting: affection, a tail-lash warning, then a swat.
+    const reaction = pet.petting?.(current, now);
     if (!reduced.matches) {
       const heart = panel.querySelector('.petHeart'), rect = field.getBoundingClientRect();
-      heart.textContent = taps.length === 5 ? '!' : '♥';
+      heart.textContent = reaction ? reaction.mark : taps.length === 5 ? '!' : '♥';
       heart.style.left = (e.detail ? e.clientX - rect.left : rect.width / 2) + 'px';
       heart.style.top = (e.detail ? e.clientY - rect.top : rect.height / 2) + 'px';
       heart.animate([{ transform: 'translate(-50%,-50%) scale(.65)', opacity: 1 },
         { transform: 'translate(-50%,-220%) scale(1.2)', opacity: 0 }], { duration: 650, easing: 'ease-out' });
     }
-    if (taps.length === 5) { taps = []; play('anger1'); return; }
-    if (current === 'sorrow1') { play('joy2'); return; }
-    if (current === 'idle1' && !reduced.matches) { play('lap'); return; }
-    const pool = Object.keys(moods).filter(k => !historyKeys.slice(-4).includes(k) && k !== 'anger1' && !k.startsWith('idle'));
+    if (reaction) {
+      taps = [];
+      cue=reaction.label ? {key:reaction.clip,text:reaction.label} : null;
+      play(reaction.clip);
+      return;
+    }
+    if (taps.length === 5) { taps = []; play(pet.tap5); return; }
+    if (current === pet.rest) { play(pet.wakeTo); return; }
+    if (pet===SHIBA && current === 'idle1' && !reduced.matches) { play('lap'); return; }
+    const pool = Object.keys(pet.moods).filter(k => !historyKeys.slice(-4).includes(k) && k !== pet.tap5 && !k.startsWith('idle'));
     play(pool[Math.floor(Math.random() * pool.length)]);
   };
   // Keep both scenes alive until the aperture covers the switch.
@@ -520,7 +663,8 @@ export function createDogRoom(phone, onChange, toggleFace) {
   function close() {
     if (!panel.open || leaving) return;
     if (glass.open) glass.close();
-    if (reduced.matches || document.hidden) { finishClose(); return; }
+    if (desk && !reduced.matches && !document.hidden && !movie.hidden) { shrinkToRing(); return; }
+    if (reduced.matches || document.hidden || desk) { finishClose(); return; }
     leaving=true;
     panel.inert=true;
     if(reveal?.playState==='running') {
@@ -530,13 +674,27 @@ export function createDogRoom(phone, onChange, toggleFace) {
     }
     reveal.onfinish=finishClose;
   }
+  // 從桌面回去：牠縮進圓環原本的位置（圓環同時長回來），再關掉。
+  function shrinkToRing() {
+    leaving = true;
+    panel.inert = true;
+    const ring = phone.querySelector('[data-do="ring"]')?.getBoundingClientRect();
+    const jobs = [movie, front].map(c => {
+      const r = c.getBoundingClientRect();
+      const ox = ring ? (ring.left + ring.width / 2 - r.left) / r.width * 100 : 50, oy = ring ? (ring.top + ring.height / 2 - r.top) / r.height * 100 : 80;
+      c.style.transformOrigin = `${ox}% ${oy}%`;
+      return c.animate([{ scale: 1, opacity: 1 }, { scale: .06, opacity: .2 }], { duration: 420, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' });
+    });
+    onChange(false);                                   // 圓環開始長回來
+    jobs[0].onfinish = () => { jobs.forEach(j => j.cancel()); movie.style.transformOrigin = front.style.transformOrigin = ''; finishClose(); };
+  }
   function finishClose() {
     leaving=false;
     panel.inert=false;
     swipe=null;
     suppressClick=false;
     page(false);
-    rest=null; pose=null; pending=null; current=null; linked=false; away=false;
+    rest=null; pose=null; pending=null; current=null; linked=false; away=false; clearTimeout(awayTimer);
     video.loop=false;
     if (glass.open) glass.close();
     reveal?.cancel();
@@ -550,6 +708,7 @@ export function createDogRoom(phone, onChange, toggleFace) {
     if (video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(frameId); else cancelAnimationFrame(frameId);
     video.pause(); video.removeAttribute('src'); video.load();
     lens(null);
+    setDesk(false);
     panel.close(); onChange(false);
   }
   function leave() {
@@ -583,27 +742,83 @@ export function createDogRoom(phone, onChange, toggleFace) {
       fill:'both', duration:closing?420:640, easing:'cubic-bezier(.32,.12,.23,1)'
     });
   }
-  function show() {
+  // Out of the picture. A cat wanders back by itself after a while; the dog waits to be called.
+  function goneOut(walkedOff = true){
+    current = 'walkout';
+    away = true;
+    movie.hidden = true;
+    lens(null);
+    pause.disabled = true;
+    status.textContent = pet.awayLabel ?? '點一下，叫我回來';
+    clearTimeout(awayTimer);
+    if (desk && !walkedOff) return;                      // 剛叫出來，正要從右邊走進來
+    if (desk && panel.open && !leaving) { awayTimer = setTimeout(() => { if (away && desk) leave(); }, 900); return; }
+    if (pet.awayFor) awayTimer = setTimeout(() => { if (away && panel.open && !leaving) play(pet.backClip?.() ?? 'return', null, true); }, pet.awayFor());
+  }
+  // 走進桌面：房間變透明，不畫自己的背景和圖示，撞的、撥的是桌面上真的 App 圖示。
+  // 背景跟著牠的方向漸層換過去：從右邊走進來，牠的漸層底色就從右邊掃進桌面（畫在桌面圖示底下）；
+  // 從左邊走掉，底色也往左邊收走。
+  let desk = false, deskWall = null, deskTaps = [];
+  function sweep(enter) {
+    const home = phone.querySelector('#home');
+    if (!home) return;
+    if (!deskWall) { deskWall = document.createElement('div'); deskWall.id = 'deskWall'; deskWall.setAttribute('aria-hidden', 'true'); }
+    if (enter) {
+      palettes[color].forEach((value, i) => deskWall.style.setProperty('--wall-' + i, value));
+      home.prepend(deskWall);
+    }
+    deskWall.getAnimations().forEach(a => a.cancel());
+    if (!deskWall.isConnected) return;
+    const run = deskWall.animate(enter
+      ? [{ maskPosition: '0% 0', webkitMaskPosition: '0% 0' }, { maskPosition: '100% 0', webkitMaskPosition: '100% 0' }]
+      : [{ maskPosition: '0% 0', webkitMaskPosition: '0% 0' }, { maskPosition: '100% 0', webkitMaskPosition: '100% 0' }],
+      { duration: enter ? 2600 : 1500, easing: enter ? 'cubic-bezier(.3,.1,.3,1)' : 'ease-in', fill: 'forwards' });
+    deskWall.classList.toggle('out', !enter);
+    if (!enter) run.onfinish = () => deskWall.remove();
+  }
+  function setDesk(on, opts = {}) {
+    if (desk !== on) sweep(on);
+    desk = on;
+    panel.classList.toggle('onDesk', on);
+    motion.setIcons(on ? opts.icons?.() : null, on ? opts.layer?.() : null);
+  }
+  function show(opts = {}) {
+    resetZoom(false);
+    setDesk(!!opts.walkIn && !reduced.matches, opts);
     const origin=phone.querySelector('[data-do="ring"]')?.getBoundingClientRect();
     taps = []; historyKeys = [];
     lastFrame=-1;
     updateTime(); clockTimer = setInterval(updateTime, 10000);
     out.clearRect(0, 0, 448, 960);
     movie.style.backgroundImage = `url("${base}stand.png${version}")`;
-    panel.showModal(); onChange(true); play(reduced.matches ? 'idle1' : chooseIdle(['lap']), null, true); render();
-    if (!reduced.matches && history.state?.dogRoom) {
+    panel.showModal(); onChange(true);
+    if (opts.walkIn && !reduced.matches) { goneOut(false); const k = pet.enter ?? 'return'; play(k, k === 'return' ? 'walk' : null); }   // 從圓環叫出來：柴犬從右邊走進來，貓從畫面底下爬上來
+    else if (!reduced.matches && pet.startAway?.()) goneOut();      // 貓常常不在
+    else play(reduced.matches ? pet.calm : pet.greet?.() ?? pet.idle(['lap']), null, true);
+    render();
+    if (!reduced.matches && history.state?.dogRoom && !opts.walkIn) {
       revealRoom(origin);
       reveal.onfinish=()=>reveal.cancel();
     }
   }
+  // 同一個互動頁：柴犬或貓咪。只在關著的時候換。
+  function setPet(id) {
+    resetZoom(false);
+    pet = PETS[id] || SHIBA; base = pet.base;
+    panel.dataset.pet = pet.id;
+    labelButtons();
+    page(false);
+  }
+  labelButtons();
   addEventListener('popstate', () => {
-    if (new URL(location.href).searchParams.get('ui') !== 'shiba') close();
+    const ui = new URL(location.href).searchParams.get('ui');
+    if (!PETS[ui] || (panel.open && ui !== pet.id)) close();
     else if (leaving) {
       reveal.onfinish=null;
       reveal.cancel();
       leaving=false;
       panel.inert=false;
-    } else if (!panel.open) show();
+    } else if (!panel.open) { setPet(ui); show(); }
   });
   return {
     track,
@@ -618,16 +833,18 @@ export function createDogRoom(phone, onChange, toggleFace) {
       }
       if(paused) lens();
     },
-    open() {
+    get pet() { return pet.id; },
+    open(id = 'shiba', opts = {}) {
       if (panel.open) return;
+      setPet(id);
       const url = new URL(location.href);
-      if (url.searchParams.get('ui') !== 'shiba') {
-        url.searchParams.set('ui', 'shiba');
+      if (url.searchParams.get('ui') !== pet.id) {
+        url.searchParams.set('ui', pet.id);
         // Avoid creating a Back entry that brings up the host app's toolbar.
         if(!phone.classList.contains('framed')) history.replaceState({dogRoom:true,inlineRoom:true},'',url);
         else history.pushState({dogRoom:true},'',url);
       }
-      show();
+      show(opts);
     },
   };
 }
